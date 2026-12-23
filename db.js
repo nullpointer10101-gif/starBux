@@ -103,6 +103,15 @@ async function initDatabase() {
       run_date DATE DEFAULT CURRENT_DATE,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS ton_deposits (
+      tx_hash TEXT PRIMARY KEY,
+      telegram_id TEXT NOT NULL REFERENCES users(telegram_id),
+      amount_ton NUMERIC(14,6) NOT NULL,
+      memo TEXT DEFAULT '',
+      purpose TEXT DEFAULT 'deposit',
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
   `);
 
   for (const t of SEED_TASKS) {

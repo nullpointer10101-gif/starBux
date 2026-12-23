@@ -419,6 +419,34 @@ app.post('/api/game', requireTelegramUser, async (req, res) => {
     await client.query('BEGIN');
     const u = await ensureUser(client, req.tgUser);
     const maxRuns = game.max_runs + (u.has_game_pass ? 5 : 0);
+    const maxTotalRuns = 15 + (u.has_game_pass ? 15 : 0);
+
+    // Anti-spam: 15-second cooldown between game claims
+    const lastRunRes = await client.query(
+      `SELECT created_at FROM game_runs WHERE telegram_id = $1 ORDER BY id DESC LIMIT 1`,
+      [tid]
+    );
+    if (lastRunRes.rows.length > 0) {
+      const elapsedMs = Date.now() - new Date(lastRunRes.rows[0].created_at).getTime();
+      if (elapsedMs < 15000) {
+        const waitSec = Math.ceil((15000 - elapsedMs) / 1000);
+        await client.query('ROLLBACK');
+        const data = await buildBootstrapPayload(tid);
+        return res.status(429).json({ ok: false, message: `Please wait ${waitSec}s before claiming next game.`, data });
+      }
+    }
+
+    // Strict total daily run cap across all games
+    const totalUsedRes = await client.query(
+      `SELECT COUNT(*)::int AS cnt FROM game_runs WHERE telegram_id = $1 AND run_date = CURRENT_DATE`,
+      [tid]
+    );
+    if (totalUsedRes.rows[0].cnt >= maxTotalRuns) {
+      await client.query('ROLLBACK');
+      const data = await buildBootstrapPayload(tid);
+      return res.status(400).json({ ok: false, message: `Daily arcade limit reached (${maxTotalRuns}/${maxTotalRuns}).`, data });
+    }
+
     const usedRes = await client.query(
       `SELECT COUNT(*)::int AS cnt FROM game_runs WHERE telegram_id = $1 AND game_key = $2 AND run_date = CURRENT_DATE`,
       [tid, key]
@@ -426,7 +454,7 @@ app.post('/api/game', requireTelegramUser, async (req, res) => {
     if (usedRes.rows[0].cnt >= maxRuns) {
       await client.query('ROLLBACK');
       const data = await buildBootstrapPayload(tid);
-      return res.status(400).json({ ok: false, message: 'No runs left today', data });
+      return res.status(400).json({ ok: false, message: 'No runs left today for this game', data });
     }
     const baseReward = Math.max(0.05, Math.min(game.max_reward_stbx, Number(req.body?.score) || 0.2));
     const reward = roundStbx(baseReward * (u.has_game_pass ? 1.2 : 1.0));
@@ -566,6 +594,137 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
     res.status(500).json({ ok: false, message: err.message });
   } finally {
     client.release();
+  }
+});
+
+/**
+ * POST /api/check-deposit
+ * Checks recent incoming TON transactions to OFFICIAL_WALLET on TonAPI
+ * matching memo: DEP_<tid>, VERIFY_<tid>, or PLAN_<planKey>_<tid>.
+ * Prevents double-crediting with ton_deposits.tx_hash PRIMARY KEY.
+ */
+app.post('/api/check-deposit', requireTelegramUser, async (req, res) => {
+  const tid = req.tgUser.telegram_id;
+  const purpose = String(req.body?.purpose || 'deposit'); // 'deposit' | 'verify' | 'plan'
+  const planKey = String(req.body?.plan_key || '').trim();
+  const cfg = getConfig();
+  const expectedMemo =
+    purpose === 'plan' && planKey
+      ? `PLAN_${planKey}_${tid}`
+      : purpose === 'verify'
+        ? `VERIFY_${tid}`
+        : `DEP_${tid}`;
+
+  try {
+    const apiUrl = `https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(cfg.official_wallet)}/transactions?limit=40`;
+    const tonRes = await fetch(apiUrl, { signal: AbortSignal.timeout(9000) });
+    if (!tonRes.ok) {
+      return res.status(502).json({ ok: false, message: 'TON network busy. Please try again in a few seconds.' });
+    }
+    const json = await tonRes.json();
+    const txs = Array.isArray(json?.transactions) ? json.transactions : [];
+
+    // Find matching incoming transfer
+    let matchedTx = null;
+    for (const tx of txs) {
+      const inMsg = tx?.in_msg;
+      if (!inMsg || !tx?.hash) continue;
+      const valueNano = BigInt(inMsg.value || '0');
+      if (valueNano <= 0n) continue;
+      const decodedText = String(inMsg?.decoded_body?.text || inMsg?.message || '').trim();
+      if (
+        decodedText === expectedMemo ||
+        (purpose === 'verify' && decodedText === `DEP_${tid}` && Number(valueNano) / 1e9 >= 0.049)
+      ) {
+        matchedTx = {
+          hash: String(tx.hash),
+          amountTon: Number(valueNano) / 1e9,
+          memo: decodedText,
+        };
+        break;
+      }
+    }
+
+    if (!matchedTx) {
+      return res.json({
+        ok: false,
+        verified: false,
+        expected_memo: expectedMemo,
+        message: `Deposit with memo "${expectedMemo}" not detected on TON yet. Wait 10–30s after sending and tap Verify again.`,
+      });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const u = await ensureUser(client, req.tgUser);
+      const dup = await client.query(
+        `INSERT INTO ton_deposits (tx_hash, telegram_id, amount_ton, memo, purpose)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (tx_hash) DO NOTHING
+         RETURNING tx_hash`,
+        [matchedTx.hash, tid, matchedTx.amountTon, matchedTx.memo, purpose]
+      );
+
+      if (dup.rows.length === 0) {
+        await client.query('COMMIT');
+        const data = await buildBootstrapPayload(tid);
+        return res.json({
+          ok: true,
+          verified: true,
+          already_processed: true,
+          amount_ton: matchedTx.amountTon,
+          message: 'This deposit was already verified and credited!',
+          data,
+        });
+      }
+
+      if (purpose === 'verify' || matchedTx.amountTon >= cfg.verify_ton_amount - 0.002) {
+        if (!u.is_verified) {
+          await client.query(`UPDATE users SET is_verified = TRUE WHERE telegram_id = $1`, [tid]);
+          await client.query(
+            `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,'Wallet Verified (0.05 TON)','verify',0)`,
+            [tid]
+          );
+          if (u.referred_by && !u.referral_bonus_paid) {
+            await client.query(`UPDATE users SET stbx_balance = stbx_balance + 5 WHERE telegram_id = $1`, [u.referred_by]);
+            await client.query(`UPDATE users SET referral_bonus_paid = TRUE WHERE telegram_id = $1`, [tid]);
+            await client.query(
+              `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,'Referral Verified Bonus','referral',5)`,
+              [u.referred_by]
+            );
+          }
+        }
+      }
+
+      await client.query(
+        `UPDATE users SET deposited_gram_balance = COALESCE(deposited_gram_balance, 0) + $2 WHERE telegram_id = $1`,
+        [tid, matchedTx.amountTon]
+      );
+      await client.query(
+        `INSERT INTO activity_log (telegram_id, title, type, delta_gram) VALUES ($1,$2,'convert',$3)`,
+        [tid, `Deposit Confirmed (${matchedTx.memo})`, matchedTx.amountTon]
+      );
+      await client.query('COMMIT');
+
+      const data = await buildBootstrapPayload(tid);
+      return res.json({
+        ok: true,
+        verified: true,
+        tx_hash: matchedTx.hash,
+        amount_ton: matchedTx.amountTon,
+        message: `Verified! +${matchedTx.amountTon.toFixed(4)} GRAM confirmed on-chain.`,
+        data,
+      });
+    } catch (dbErr) {
+      await client.query('ROLLBACK');
+      throw dbErr;
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.error('[CheckDeposit] error:', err.message);
+    return res.status(500).json({ ok: false, message: 'Could not verify deposit right now. Please try again.' });
   }
 });
 
