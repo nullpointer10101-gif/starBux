@@ -21,7 +21,6 @@ const SEED_TASKS = [
   { id: 'feat_group', title: 'Join Official Group', subtitle: 'Chat with the STARBOX community', category: 'featured', reward_stbx: 1.5, reward_gram: 0, url: 'https://t.me/starboxnftbot', icon: 'users' },
   { id: 'feat_x', title: 'Follow STARBOX on X', subtitle: 'Daily codes & news updates', category: 'featured', reward_stbx: 1.5, reward_gram: 0, url: 'https://x.com', icon: 'x' },
   { id: 'feat_partner', title: 'Open Partner Mini App', subtitle: 'Try our featured launch partner', category: 'featured', reward_stbx: 1.25, reward_gram: 0, url: 'https://t.me/starboxnftbot', icon: 'sparkles' },
-  { id: 'yt_sub', title: 'Subscribe on YouTube', subtitle: 'Watch, like & subscribe for STBX', category: 'youtube', reward_stbx: 1.2, reward_gram: 0, url: 'https://youtube.com', icon: 'youtube' },
   { id: 'quick_story', title: 'Share to Telegram Story', subtitle: 'Post your STARBOX card once', category: 'quick', reward_stbx: 0.8, reward_gram: 0, url: 'https://t.me/starboxnftbot', icon: 'share' },
   { id: 'quest_ads', title: 'Watch 5 Ads Today', subtitle: 'Complete 5 rewarded ad views', category: 'quest', reward_stbx: 1.0, reward_gram: 0, url: '', icon: 'tv', target: 5 },
   { id: 'quest_arcade', title: 'Play 3 Arcade Runs', subtitle: 'Finish 3 games in StarBox Arcade', category: 'quest', reward_stbx: 0.8, reward_gram: 0, url: '', icon: 'gamepad', target: 3 },
@@ -122,6 +121,7 @@ async function initDatabase() {
       [t.id, t.title, t.subtitle, t.category, t.reward_stbx, t.reward_gram, t.url, t.icon, t.target || 1]
     );
   }
+  await pool.query(`UPDATE tasks SET is_active = FALSE WHERE category = 'youtube' OR id = 'yt_sub'`);
 }
 
 module.exports = { pool, initDatabase, CHECKIN_DAYS };

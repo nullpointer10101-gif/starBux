@@ -616,9 +616,68 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
   }
 });
 
+async function fetchIncomingTonTransfers(wallet) {
+  const results = [];
+
+  // Provider 1: TonAPI
+  try {
+    const headers = process.env.TONAPI_KEY
+      ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` }
+      : {};
+    const tonApiUrl = `https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(wallet)}/transactions?limit=40`;
+    const r1 = await fetch(tonApiUrl, { headers, signal: AbortSignal.timeout(8000) });
+    if (r1.ok) {
+      const json = await r1.json();
+      const txs = Array.isArray(json?.transactions) ? json.transactions : [];
+      for (const tx of txs) {
+        const inMsg = tx?.in_msg;
+        if (!inMsg || !tx?.hash) continue;
+        const valueNano = BigInt(inMsg.value || '0');
+        if (valueNano <= 0n) continue;
+        results.push({
+          hash: String(tx.hash),
+          amountTon: Number(valueNano) / 1e9,
+          memo: String(inMsg?.decoded_body?.text || inMsg?.message || '').trim(),
+        });
+      }
+      return { ok: true, transfers: results, provider: 'tonapi' };
+    }
+  } catch (e) {
+    console.warn('[CheckDeposit] TonAPI failed:', e.message);
+  }
+
+  // Provider 2 fallback: TonCenter v2
+  try {
+    const tcUrl = `https://toncenter.com/api/v2/getTransactions?address=${encodeURIComponent(wallet)}&limit=40`;
+    const r2 = await fetch(tcUrl, { signal: AbortSignal.timeout(8000) });
+    if (r2.ok) {
+      const json = await r2.json();
+      const txs = Array.isArray(json?.result) ? json.result : [];
+      for (const tx of txs) {
+        const inMsg = tx?.in_msg;
+        const hash = tx?.transaction_id?.hash;
+        if (!inMsg || !hash) continue;
+        const valueNano = BigInt(inMsg.value || '0');
+        if (valueNano <= 0n) continue;
+        const memo = String(inMsg.message || '').trim();
+        results.push({
+          hash: String(hash),
+          amountTon: Number(valueNano) / 1e9,
+          memo,
+        });
+      }
+      return { ok: true, transfers: results, provider: 'toncenter' };
+    }
+  } catch (e) {
+    console.warn('[CheckDeposit] TonCenter failed:', e.message);
+  }
+
+  return { ok: false, transfers: [], provider: 'none' };
+}
+
 /**
  * POST /api/check-deposit
- * Checks recent incoming TON transactions to OFFICIAL_WALLET on TonAPI
+ * Checks recent incoming TON transactions to OFFICIAL_WALLET (TonAPI -> TonCenter fallback)
  * matching memo: DEP_<tid>, VERIFY_<tid>, or PLAN_<planKey>_<tid>.
  * Prevents double-crediting with ton_deposits.tx_hash PRIMARY KEY.
  */
@@ -635,31 +694,23 @@ app.post('/api/check-deposit', requireTelegramUser, async (req, res) => {
         : `DEP_${tid}`;
 
   try {
-    const apiUrl = `https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(cfg.official_wallet)}/transactions?limit=40`;
-    const tonRes = await fetch(apiUrl, { signal: AbortSignal.timeout(9000) });
-    if (!tonRes.ok) {
-      return res.status(502).json({ ok: false, message: 'TON network busy. Please try again in a few seconds.' });
+    const chain = await fetchIncomingTonTransfers(cfg.official_wallet);
+    if (!chain.ok) {
+      return res.json({
+        ok: false,
+        verified: false,
+        message: 'Payment not received yet. Please try again in a few seconds.',
+      });
     }
-    const json = await tonRes.json();
-    const txs = Array.isArray(json?.transactions) ? json.transactions : [];
 
     // Find matching incoming transfer
     let matchedTx = null;
-    for (const tx of txs) {
-      const inMsg = tx?.in_msg;
-      if (!inMsg || !tx?.hash) continue;
-      const valueNano = BigInt(inMsg.value || '0');
-      if (valueNano <= 0n) continue;
-      const decodedText = String(inMsg?.decoded_body?.text || inMsg?.message || '').trim();
+    for (const tx of chain.transfers) {
       if (
-        decodedText === expectedMemo ||
-        (purpose === 'verify' && decodedText === `DEP_${tid}` && Number(valueNano) / 1e9 >= 0.049)
+        tx.memo === expectedMemo ||
+        (purpose === 'verify' && tx.memo === `DEP_${tid}` && tx.amountTon >= 0.049)
       ) {
-        matchedTx = {
-          hash: String(tx.hash),
-          amountTon: Number(valueNano) / 1e9,
-          memo: decodedText,
-        };
+        matchedTx = tx;
         break;
       }
     }
@@ -669,7 +720,7 @@ app.post('/api/check-deposit', requireTelegramUser, async (req, res) => {
         ok: false,
         verified: false,
         expected_memo: expectedMemo,
-        message: `Deposit with memo "${expectedMemo}" not detected on TON yet. Wait 10–30s after sending and tap Verify again.`,
+        message: `Payment not received yet! Send the exact amount with memo "${expectedMemo}" and wait 15–30s before tapping Verify.`,
       });
     }
 
