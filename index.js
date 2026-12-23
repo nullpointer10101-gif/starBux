@@ -69,11 +69,24 @@ async function ensureUser(client, tgUser, startParam = '') {
   }
 
   let referredBy = null;
-  if (startParam && startParam.startsWith('ref_')) {
-    const refCode = startParam.slice(4);
-    const refRes = await client.query('SELECT telegram_id FROM users WHERE referral_code = $1', [refCode]);
-    if (refRes.rows.length > 0 && refRes.rows[0].telegram_id !== telegram_id) {
-      referredBy = refRes.rows[0].telegram_id;
+  if (startParam) {
+    const raw = String(startParam).trim();
+    const candidateTid = raw.startsWith('ref_sb_')
+      ? raw.slice(7)
+      : raw.startsWith('ref_')
+        ? raw.slice(4)
+        : raw.startsWith('sb_')
+          ? raw.slice(3)
+          : raw;
+    const candidateCode = raw.startsWith('ref_') ? raw.slice(4) : raw;
+    if (candidateTid && candidateTid !== telegram_id) {
+      const refRes = await client.query(
+        'SELECT telegram_id FROM users WHERE telegram_id = $1 OR referral_code = $2 LIMIT 1',
+        [candidateTid, candidateCode]
+      );
+      if (refRes.rows.length > 0 && refRes.rows[0].telegram_id !== telegram_id) {
+        referredBy = refRes.rows[0].telegram_id;
+      }
     }
   }
 
@@ -533,12 +546,18 @@ app.post('/api/verify-wallet', requireTelegramUser, async (req, res) => {
         [tid]
       );
       if (u.referred_by && !u.referral_bonus_paid) {
-        await client.query(`UPDATE users SET stbx_balance = stbx_balance + 5 WHERE telegram_id = $1`, [u.referred_by]);
-        await client.query(`UPDATE users SET referral_bonus_paid = TRUE WHERE telegram_id = $1`, [tid]);
-        await client.query(
-          `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,'Referral Verified Bonus','referral',5)`,
-          [u.referred_by]
+        const payRes = await client.query(
+          `UPDATE users SET referral_bonus_paid = TRUE WHERE telegram_id = $1 AND referral_bonus_paid = FALSE RETURNING referred_by`,
+          [tid]
         );
+        if (payRes.rows.length > 0 && payRes.rows[0].referred_by) {
+          const refTid = payRes.rows[0].referred_by;
+          await client.query(`UPDATE users SET stbx_balance = stbx_balance + 5 WHERE telegram_id = $1`, [refTid]);
+          await client.query(
+            `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,'Referral Verified Bonus','referral',5)`,
+            [refTid]
+          );
+        }
       }
     }
     await client.query('COMMIT');
@@ -687,12 +706,18 @@ app.post('/api/check-deposit', requireTelegramUser, async (req, res) => {
             [tid]
           );
           if (u.referred_by && !u.referral_bonus_paid) {
-            await client.query(`UPDATE users SET stbx_balance = stbx_balance + 5 WHERE telegram_id = $1`, [u.referred_by]);
-            await client.query(`UPDATE users SET referral_bonus_paid = TRUE WHERE telegram_id = $1`, [tid]);
-            await client.query(
-              `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,'Referral Verified Bonus','referral',5)`,
-              [u.referred_by]
+            const payRes = await client.query(
+              `UPDATE users SET referral_bonus_paid = TRUE WHERE telegram_id = $1 AND referral_bonus_paid = FALSE RETURNING referred_by`,
+              [tid]
             );
+            if (payRes.rows.length > 0 && payRes.rows[0].referred_by) {
+              const refTid = payRes.rows[0].referred_by;
+              await client.query(`UPDATE users SET stbx_balance = stbx_balance + 5 WHERE telegram_id = $1`, [refTid]);
+              await client.query(
+                `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,'Referral Verified Bonus','referral',5)`,
+                [refTid]
+              );
+            }
           }
         }
       }
