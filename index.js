@@ -317,9 +317,15 @@ const REQUIRED_CHANNELS = [
   { id: 'payouts', username: 'starbxpayouts', title: 'STARBX Payout Proofs', url: 'https://t.me/starbxpayouts' },
 ];
 
-async function checkRequiredChannels(telegramId) {
+const _channelCache = new Map();
+
+async function checkRequiredChannels(telegramId, force = false) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) {
+    return { all_joined: true, missing_channels: [] };
+  }
+  const cached = _channelCache.get(telegramId);
+  if (!force && cached && cached.all_joined && Date.now() - cached.at < 45000) {
     return { all_joined: true, missing_channels: [] };
   }
   let channels = REQUIRED_CHANNELS;
@@ -334,7 +340,7 @@ async function checkRequiredChannels(telegramId) {
     channels.map(async (ch) => {
       try {
         const url = `https://api.telegram.org/bot${token}/getChatMember?chat_id=@${ch.username}&user_id=${encodeURIComponent(telegramId)}`;
-        const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+        const r = await fetch(url, { signal: AbortSignal.timeout(3500) });
         const json = await r.json();
         const status = json?.result?.status || '';
         const joined = Boolean(json?.ok && activeStatuses.has(status));
@@ -346,7 +352,9 @@ async function checkRequiredChannels(telegramId) {
     })
   );
   const missing = checks.filter((x) => !x.joined).map((x) => x.ch);
-  return { all_joined: missing.length === 0, missing_channels: missing };
+  const result = { all_joined: missing.length === 0, missing_channels: missing };
+  _channelCache.set(telegramId, { ...result, at: Date.now() });
+  return result;
 }
 
 // STRICT Telegram-only auth gate for ALL user endpoints
@@ -373,7 +381,7 @@ app.post('/api/bootstrap', requireTelegramUser, async (req, res) => {
 
 app.post('/api/check-channels', requireTelegramUser, async (req, res) => {
   try {
-    const gate = await checkRequiredChannels(req.tgUser.telegram_id);
+    const gate = await checkRequiredChannels(req.tgUser.telegram_id, true);
     res.json({ ok: gate.all_joined, ...gate });
   } catch (err) {
     console.error('[CheckChannels] error:', err.message);

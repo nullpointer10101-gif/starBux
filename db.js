@@ -5,6 +5,10 @@ const pool = new Pool({
   ssl: process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost')
     ? { rejectUnauthorized: false }
     : false,
+  max: 15,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+  keepAlive: true,
 });
 
 const CHECKIN_DAYS = [
@@ -176,6 +180,11 @@ async function initDatabase() {
       status TEXT DEFAULT 'done',
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
+
+    CREATE INDEX IF NOT EXISTS idx_game_runs_user_date ON game_runs (telegram_id, run_date);
+    CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users (referred_by);
+    CREATE INDEX IF NOT EXISTS idx_activity_log_user_id ON activity_log (telegram_id, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_task_claims_user ON task_claims (telegram_id);
   `);
 
   for (const t of SEED_TASKS) {
@@ -277,7 +286,7 @@ function invalidateDynamicCache() {
 }
 
 async function getDynamicState() {
-  if (_cache && Date.now() - _cacheAt < 4000) return _cache;
+  if (_cache && Date.now() - _cacheAt < 60000) return _cache;
   const [sRes, cRes, kRes, gRes, pRes] = await Promise.all([
     pool.query('SELECT key, value FROM app_settings'),
     pool.query('SELECT id, username, title, url, is_active, sort_order FROM required_channels WHERE is_active = TRUE ORDER BY sort_order ASC, id ASC'),
