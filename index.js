@@ -38,7 +38,7 @@ function getConfig(state = null) {
     bot_url: s.bot_url || 'https://t.me/starboxnftbot',
     cs_support_handle: s.cs_support_handle || '@Bonkcs99',
     cs_support_url: s.cs_support_url || 'https://t.me/Bonkcs99',
-    stbx_usd_price: Number(s.stbx_usd_price || process.env.STBX_USD_PRICE || 0.002),
+    stbx_usd_price: Number(s.stbx_usd_price || process.env.STBX_USD_PRICE || 0.0032),
     ton_usd_price: Number(s.ton_usd_price || process.env.TON_USD_PRICE || 3.20),
     verify_ton_amount: Number(s.verify_ton_amount || process.env.VERIFY_TON_AMOUNT || 0.05),
     min_withdraw_stbx: Number(s.min_withdraw_stbx || 15),
