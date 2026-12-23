@@ -4,59 +4,300 @@ const cors = require('cors');
 const { pool, initDatabase, CHECKIN_DAYS } = require('./db');
 const { startBot } = require('./bot');
 const { router: boostPlansRouter, initBoostPlanTables } = require('./routes/boostPlans');
+const { requireTelegramUser } = require('./utils/telegramAuth');
 
 const app = express();
 const PORT = process.env.PORT || 4100;
 
-app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+const ADS_1_MAX = 7;
+const ADS_2_MAX = 8;
+const ADS_1_REWARD = 0.5;
+const ADS_2_REWARD = 0.3;
 
-app.get('/api/health', (req, res) => {
-  res.json({ ok: true, service: 'STARBOX STBX API', ts: new Date().toISOString() });
-});
+const GAMES_CATALOG = [
+  { id: 'g_sky_drop', key: 'sky_drop', name: 'Sky Drop', desc: 'Drop gifts onto the neon pad', max_runs: 5, locked: false, max_reward_stbx: 0.45 },
+  { id: 'g_neon_bowling', key: 'neon_bowling', name: 'Neon Bowling', desc: 'Flick, curve & knock down pins', max_runs: 5, locked: false, max_reward_stbx: 0.5 },
+  { id: 'g_pulse_catch', key: 'pulse_catch', name: 'Pulse Catch', desc: 'Catch STBX coins, dodge bombs', max_runs: 5, locked: false, max_reward_stbx: 0.45 },
+  { id: 'g_orbit_breaker', key: 'orbit_breaker', name: 'Orbit Breaker', desc: 'Unlocking soon', max_runs: 0, locked: true, max_reward_stbx: 0 },
+  { id: 'g_astro_slice', key: 'astro_slice', name: 'Astro Slice', desc: 'Unlocking soon', max_runs: 0, locked: true, max_reward_stbx: 0 },
+];
 
-app.get('/api/config', (req, res) => {
-  res.json({
+const roundStbx = (v) => Math.round(Number(v || 0) * 10000) / 10000;
+const roundGram = (v) => Math.round(Number(v || 0) * 1000000) / 1000000;
+
+function getConfig() {
+  const now = new Date();
+  const nextMidnightUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  const resetSeconds = Math.max(60, Math.floor((nextMidnightUtc - now.getTime()) / 1000));
+  return {
     bot_username: 'starboxnftbot',
     bot_url: 'https://t.me/starboxnftbot',
     stbx_usd_price: Number(process.env.STBX_USD_PRICE || 0.002),
     ton_usd_price: Number(process.env.TON_USD_PRICE || 3.20),
     verify_ton_amount: Number(process.env.VERIFY_TON_AMOUNT || 0.05),
     official_wallet: process.env.OFFICIAL_WALLET || 'UQA8f9SLFDfZy3-MbKJrA7cyDX_lea8E4aAm425WKkPVerc6',
-    checkin_days: CHECKIN_DAYS,
+    ads_1_max: ADS_1_MAX,
+    ads_2_max: ADS_2_MAX,
+    ads_1_reward: ADS_1_REWARD,
+    ads_2_reward: ADS_2_REWARD,
+    reset_seconds: resetSeconds,
+  };
+}
+
+function formatRelativeTime(dateVal) {
+  if (!dateVal) return 'Just now';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(dateVal).getTime()) / 1000));
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
+}
+
+async function ensureUser(client, tgUser, startParam = '') {
+  const { telegram_id, username, first_name } = tgUser;
+  const existing = await client.query('SELECT * FROM users WHERE telegram_id = $1 FOR UPDATE', [telegram_id]);
+  if (existing.rows.length > 0) {
+    const upd = await client.query(
+      `UPDATE users
+       SET username = CASE WHEN $2 <> '' THEN $2 ELSE username END,
+           first_name = CASE WHEN $3 <> '' THEN $3 ELSE first_name END
+       WHERE telegram_id = $1
+       RETURNING *`,
+      [telegram_id, username || '', first_name || '']
+    );
+    return upd.rows[0];
+  }
+
+  let referredBy = null;
+  if (startParam && startParam.startsWith('ref_')) {
+    const refCode = startParam.slice(4);
+    const refRes = await client.query('SELECT telegram_id FROM users WHERE referral_code = $1', [refCode]);
+    if (refRes.rows.length > 0 && refRes.rows[0].telegram_id !== telegram_id) {
+      referredBy = refRes.rows[0].telegram_id;
+    }
+  }
+
+  const refCode = `sb_${telegram_id}`;
+  const ins = await client.query(
+    `INSERT INTO users (telegram_id, username, first_name, stbx_balance, gram_balance, referral_code, referred_by)
+     VALUES ($1,$2,$3,0,0,$4,$5)
+     RETURNING *`,
+    [telegram_id, username || '', first_name || 'Member', refCode, referredBy]
+  );
+  return ins.rows[0];
+}
+
+async function buildBootstrapPayload(telegramId) {
+  const today = new Date().toISOString().slice(0, 10);
+
+  const uRes = await pool.query('SELECT * FROM users WHERE telegram_id = $1', [telegramId]);
+  const u = uRes.rows[0];
+
+  const lastCheckin = u.last_checkin_date ? new Date(u.last_checkin_date).toISOString().slice(0, 10) : null;
+  const checkedInToday = lastCheckin === today;
+
+  const lastAdDate = u.last_ad_date ? new Date(u.last_ad_date).toISOString().slice(0, 10) : null;
+  const ads1Today = lastAdDate === today ? Number(u.ads_1_today || 0) : 0;
+  const ads2Today = lastAdDate === today ? Number(u.ads_2_today || 0) : 0;
+
+  const lastGameDate = u.last_game_date ? new Date(u.last_game_date).toISOString().slice(0, 10) : null;
+  const arcadeRunsToday = lastGameDate === today ? Number(u.arcade_runs_today || 0) : 0;
+
+  const [tasksRes, claimsRes, runsRes, friendsRes, activityRes] = await Promise.all([
+    pool.query('SELECT * FROM tasks WHERE is_active = TRUE ORDER BY id ASC'),
+    pool.query('SELECT task_id FROM task_claims WHERE telegram_id = $1', [telegramId]),
+    pool.query(
+      `SELECT game_key, COUNT(*)::int AS cnt FROM game_runs WHERE telegram_id = $1 AND run_date = CURRENT_DATE GROUP BY game_key`,
+      [telegramId]
+    ),
+    pool.query(
+      `SELECT telegram_id, username, first_name, is_verified, referral_bonus_paid, created_at
+       FROM users WHERE referred_by = $1 ORDER BY created_at DESC LIMIT 30`,
+      [telegramId]
+    ),
+    pool.query(
+      `SELECT id, title, type, delta_stbx, delta_gram, created_at
+       FROM activity_log WHERE telegram_id = $1 ORDER BY id DESC LIMIT 25`,
+      [telegramId]
+    ),
+  ]);
+
+  const claimedSet = new Set(claimsRes.rows.map((r) => r.task_id));
+  const runsByKey = {};
+  for (const r of runsRes.rows) runsByKey[r.game_key] = r.cnt;
+
+  const totalAdsToday = ads1Today + ads2Today;
+  const tasks = tasksRes.rows.map((t) => {
+    const claimed = claimedSet.has(t.id);
+    const target = Number(t.target || 1);
+    let progress = claimed ? target : 0;
+    let completed = claimed;
+    if (!claimed && t.id === 'quest_ads') {
+      progress = Math.min(target, totalAdsToday);
+      completed = progress >= target;
+    } else if (!claimed && t.id === 'quest_arcade') {
+      progress = Math.min(target, arcadeRunsToday);
+      completed = progress >= target;
+    } else if (!claimed && t.id === 'quest_invite') {
+      progress = u.is_verified ? 1 : 0;
+      completed = Boolean(u.is_verified);
+    } else if (!claimed && (t.category === 'featured' || t.category === 'quick' || t.category === 'youtube')) {
+      completed = false;
+    }
+    return {
+      id: t.id,
+      title: t.title,
+      subtitle: t.subtitle || '',
+      category: t.category,
+      reward_stbx: Number(t.reward_stbx || 0),
+      reward_gram: 0,
+      url: t.url || '',
+      icon: t.icon || 'gift',
+      progress: t.category === 'quest' ? progress : undefined,
+      target: t.category === 'quest' ? target : undefined,
+      completed,
+      claimed,
+    };
   });
+
+  const extraPassRuns = u.has_game_pass ? 5 : 0;
+  const games = GAMES_CATALOG.map((g) => {
+    if (g.locked) return { ...g, runs_left: 0 };
+    const maxRuns = g.max_runs + extraPassRuns;
+    const used = runsByKey[g.key] || 0;
+    return { ...g, max_runs: maxRuns, runs_left: Math.max(0, maxRuns - used) };
+  });
+
+  const palette = ['#3B82F6', '#EC4899', '#10B981', '#F59E0B', '#8B5CF6', '#06B6D4'];
+  const friends = friendsRes.rows.map((f, idx) => {
+    const handle = f.username ? `@${f.username}` : (f.first_name || `User ${f.telegram_id.slice(-4)}`);
+    const initials = (f.first_name || f.username || 'U').slice(0, 2).toUpperCase();
+    return {
+      id: f.telegram_id,
+      username: handle,
+      initials,
+      color: palette[idx % palette.length],
+      joined_ago: formatRelativeTime(f.created_at),
+      status: f.is_verified ? 'verified' : 'pending',
+      earned_stbx: f.referral_bonus_paid ? 5 : 0,
+    };
+  });
+
+  const activeFriendsCount = friendsRes.rows.filter((f) => f.is_verified).length;
+  const refEarnedStbx = friendsRes.rows.filter((f) => f.referral_bonus_paid).length * 5;
+
+  const activity = activityRes.rows.map((a) => ({
+    id: String(a.id),
+    title: a.title,
+    type: a.type,
+    delta_stbx: Number(a.delta_stbx || 0),
+    delta_gram: Number(a.delta_gram || 0),
+    timestamp: formatRelativeTime(a.created_at),
+  }));
+
+  const joinedLabel = new Date(u.created_at || Date.now()).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+  });
+
+  const workshopPct = Math.min(
+    100,
+    Math.round(
+      ((checkedInToday ? 1 : 0) / 7) * 35 +
+      (Math.min(15, totalAdsToday) / 15) * 35 +
+      (Math.min(3, activeFriendsCount) / 3) * 30
+    )
+  );
+
+  return {
+    user: {
+      telegram_id: u.telegram_id,
+      username: u.username || `id${u.telegram_id}`,
+      first_name: u.first_name || 'Member',
+      stbx_balance: Number(u.stbx_balance || 0),
+      gram_balance: Number(u.gram_balance || 0),
+      is_verified: Boolean(u.is_verified),
+      has_game_pass: Boolean(u.has_game_pass),
+      streak_day: Number(u.streak_day || 1),
+      checked_in_today: checkedInToday,
+      ads_1_today: ads1Today,
+      ads_2_today: ads2Today,
+      workshop_progress_pct: workshopPct,
+      joined_at: joinedLabel,
+      wallet_address: u.wallet_address || '',
+      referral_code: u.referral_code || `sb_${u.telegram_id}`,
+      total_friends: friendsRes.rows.length,
+      active_friends: activeFriendsCount,
+      referral_earned_stbx: refEarnedStbx,
+      arcade_runs_today: arcadeRunsToday,
+    },
+    tasks,
+    games,
+    friends,
+    activity,
+    checkin_days: CHECKIN_DAYS,
+    workshop_milestones: [
+      { id: 'wm_streak', title: 'Daily Check-In Streak', detail: 'Check in 7 days in a row', current: Math.min(7, Number(u.streak_day || 1) - (checkedInToday ? 0 : 1)), target: 7, pct_weight: 35 },
+      { id: 'wm_ads', title: 'Watch & Earn Ads', detail: 'Complete 15 rewarded ads', current: Math.min(15, totalAdsToday), target: 15, pct_weight: 35 },
+      { id: 'wm_refs', title: 'Verified Friends', detail: 'Invite 3 friends who verify', current: Math.min(3, activeFriendsCount), target: 3, pct_weight: 30 },
+    ],
+    config: getConfig(),
+  };
+}
+
+app.use(cors());
+app.use(express.json({ limit: '1mb' }));
+
+// Public health & config endpoints
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, service: 'STARBOX STBX API', ts: new Date().toISOString() });
 });
 
-// Safe DB-backed routes activate automatically once DATABASE_URL is provided
+app.get('/api/config', (req, res) => {
+  res.json(getConfig());
+});
+
+// Require DB for all stateful routes below
 app.use('/api/*', (req, res, next) => {
-  if (!process.env.DATABASE_URL && req.path !== '/health' && req.path !== '/config') {
-    return res.status(503).json({ error: 'DATABASE_URL not configured yet (running preview mode).' });
+  if (!process.env.DATABASE_URL) {
+    return res.status(503).json({ error: 'DATABASE_URL not configured yet.' });
   }
   next();
 });
 
-app.use('/api/boost-plans', boostPlansRouter);
-
-app.post('/api/checkin', async (req, res) => {
-  const tid = String(req.headers['x-telegram-id'] || req.body?.telegram_id || '');
-  if (!tid) return res.status(401).json({ error: 'Missing telegram_id' });
+// STRICT Telegram-only auth gate for ALL user endpoints
+app.post('/api/bootstrap', requireTelegramUser, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const uRes = await client.query('SELECT * FROM users WHERE telegram_id = $1 FOR UPDATE', [tid]);
-    if (uRes.rows.length === 0) {
-      await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'User not found' });
-    }
-    const u = uRes.rows[0];
+    await ensureUser(client, req.tgUser, req.startParam || req.body?.start_param || '');
+    await client.query('COMMIT');
+    const payload = await buildBootstrapPayload(req.tgUser.telegram_id);
+    res.json(payload);
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[Bootstrap] error:', err);
+    res.status(500).json({ error: 'Failed to load profile' });
+  } finally {
+    client.release();
+  }
+});
+
+app.post('/api/checkin', requireTelegramUser, async (req, res) => {
+  const tid = req.tgUser.telegram_id;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const u = await ensureUser(client, req.tgUser);
     const today = new Date().toISOString().slice(0, 10);
     const last = u.last_checkin_date ? new Date(u.last_checkin_date).toISOString().slice(0, 10) : null;
     if (last === today) {
       await client.query('ROLLBACK');
-      return res.status(400).json({ error: 'Already claimed today' });
+      const data = await buildBootstrapPayload(tid);
+      return res.status(400).json({ ok: false, message: 'Already claimed today', data });
     }
-    const dayInfo = CHECKIN_DAYS.find((d) => d.day === u.streak_day) || CHECKIN_DAYS[0];
-    const nextDay = u.streak_day >= 7 ? 1 : u.streak_day + 1;
+    const dayInfo = CHECKIN_DAYS.find((d) => d.day === Number(u.streak_day || 1)) || CHECKIN_DAYS[0];
+    const nextDay = Number(u.streak_day || 1) >= 7 ? 1 : Number(u.streak_day || 1) + 1;
     await client.query(
       `UPDATE users SET stbx_balance = stbx_balance + $2, streak_day = $3, last_checkin_date = CURRENT_DATE WHERE telegram_id = $1`,
       [tid, dayInfo.reward, nextDay]
@@ -66,31 +307,197 @@ app.post('/api/checkin', async (req, res) => {
       [tid, `Daily Check-In · Day ${dayInfo.day}`, dayInfo.reward]
     );
     await client.query('COMMIT');
-    res.json({ ok: true, reward: dayInfo.reward });
+    const data = await buildBootstrapPayload(tid);
+    res.json({ ok: true, reward: dayInfo.reward, data });
   } catch (err) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ ok: false, message: err.message });
   } finally {
     client.release();
   }
 });
 
-/**
- * POST /api/verify-wallet
- * Marks user verified (after one-time 0.05 TON deposit) and credits +5 STBX to referrer ONCE.
- */
-app.post('/api/verify-wallet', async (req, res) => {
-  const tid = String(req.headers['x-telegram-id'] || req.body?.telegram_id || '');
-  if (!tid) return res.status(401).json({ error: 'Missing telegram_id' });
+app.post('/api/ad', requireTelegramUser, async (req, res) => {
+  const tid = req.tgUser.telegram_id;
+  const slot = Number(req.body?.slot) === 2 ? 2 : 1;
+  const maxViews = slot === 1 ? ADS_1_MAX : ADS_2_MAX;
+  const reward = slot === 1 ? ADS_1_REWARD : ADS_2_REWARD;
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const uRes = await client.query('SELECT * FROM users WHERE telegram_id = $1 FOR UPDATE', [tid]);
-    if (uRes.rows.length === 0) {
+    const u = await ensureUser(client, req.tgUser);
+    const today = new Date().toISOString().slice(0, 10);
+    const lastAdDate = u.last_ad_date ? new Date(u.last_ad_date).toISOString().slice(0, 10) : null;
+    const ads1 = lastAdDate === today ? Number(u.ads_1_today || 0) : 0;
+    const ads2 = lastAdDate === today ? Number(u.ads_2_today || 0) : 0;
+    const curr = slot === 1 ? ads1 : ads2;
+
+    if (curr >= maxViews) {
       await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'User not found' });
+      const data = await buildBootstrapPayload(tid);
+      return res.status(400).json({ ok: false, message: 'Daily limit reached for this slot', data });
     }
-    const u = uRes.rows[0];
+
+    await client.query(
+      `UPDATE users
+       SET stbx_balance = stbx_balance + $2,
+           ads_1_today = $3,
+           ads_2_today = $4,
+           last_ad_date = CURRENT_DATE
+       WHERE telegram_id = $1`,
+      [tid, reward, slot === 1 ? ads1 + 1 : ads1, slot === 2 ? ads2 + 1 : ads2]
+    );
+    await client.query(
+      `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,$2,'ad',$3)`,
+      [tid, `Watch & Earn #${slot}`, reward]
+    );
+    await client.query('COMMIT');
+    const data = await buildBootstrapPayload(tid);
+    res.json({ ok: true, reward, data });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ ok: false, message: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+app.post('/api/task', requireTelegramUser, async (req, res) => {
+  const tid = req.tgUser.telegram_id;
+  const taskId = String(req.body?.id || '');
+  if (!taskId) return res.status(400).json({ ok: false, message: 'Missing task id' });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await ensureUser(client, req.tgUser);
+    const tRes = await client.query('SELECT * FROM tasks WHERE id = $1 AND is_active = TRUE', [taskId]);
+    if (tRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ ok: false, message: 'Task not found' });
+    }
+    const task = tRes.rows[0];
+    const ins = await client.query(
+      `INSERT INTO task_claims (telegram_id, task_id) VALUES ($1,$2) ON CONFLICT (telegram_id, task_id) DO NOTHING RETURNING id`,
+      [tid, taskId]
+    );
+    if (ins.rows.length === 0) {
+      await client.query('ROLLBACK');
+      const data = await buildBootstrapPayload(tid);
+      return res.status(400).json({ ok: false, message: 'Task already claimed', data });
+    }
+    const rewardStbx = Number(task.reward_stbx || 0);
+    await client.query(
+      `UPDATE users SET stbx_balance = stbx_balance + $2 WHERE telegram_id = $1`,
+      [tid, rewardStbx]
+    );
+    await client.query(
+      `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,$2,'task',$3)`,
+      [tid, task.title, rewardStbx]
+    );
+    await client.query('COMMIT');
+    const data = await buildBootstrapPayload(tid);
+    const updatedTask = data.tasks.find((t) => t.id === taskId);
+    res.json({ ok: true, task: updatedTask, data });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ ok: false, message: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+app.post('/api/game', requireTelegramUser, async (req, res) => {
+  const tid = req.tgUser.telegram_id;
+  const key = String(req.body?.key || '');
+  const game = GAMES_CATALOG.find((g) => g.key === key && !g.locked);
+  if (!game) return res.status(400).json({ ok: false, message: 'Game unavailable' });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const u = await ensureUser(client, req.tgUser);
+    const maxRuns = game.max_runs + (u.has_game_pass ? 5 : 0);
+    const usedRes = await client.query(
+      `SELECT COUNT(*)::int AS cnt FROM game_runs WHERE telegram_id = $1 AND game_key = $2 AND run_date = CURRENT_DATE`,
+      [tid, key]
+    );
+    if (usedRes.rows[0].cnt >= maxRuns) {
+      await client.query('ROLLBACK');
+      const data = await buildBootstrapPayload(tid);
+      return res.status(400).json({ ok: false, message: 'No runs left today', data });
+    }
+    const baseReward = Math.max(0.05, Math.min(game.max_reward_stbx, Number(req.body?.score) || 0.2));
+    const reward = roundStbx(baseReward * (u.has_game_pass ? 1.2 : 1.0));
+    await client.query(
+      `INSERT INTO game_runs (telegram_id, game_key, reward_stbx) VALUES ($1,$2,$3)`,
+      [tid, key, reward]
+    );
+    const today = new Date().toISOString().slice(0, 10);
+    const lastGameDate = u.last_game_date ? new Date(u.last_game_date).toISOString().slice(0, 10) : null;
+    const prevRuns = lastGameDate === today ? Number(u.arcade_runs_today || 0) : 0;
+    await client.query(
+      `UPDATE users SET stbx_balance = stbx_balance + $2, arcade_runs_today = $3, last_game_date = CURRENT_DATE WHERE telegram_id = $1`,
+      [tid, reward, prevRuns + 1]
+    );
+    await client.query(
+      `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,$2,'game',$3)`,
+      [tid, game.name, reward]
+    );
+    await client.query('COMMIT');
+    const data = await buildBootstrapPayload(tid);
+    res.json({ ok: true, reward, bonusApplied: Boolean(u.has_game_pass), data });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ ok: false, message: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+app.post('/api/convert', requireTelegramUser, async (req, res) => {
+  const tid = req.tgUser.telegram_id;
+  const stbxAmt = Number(req.body?.amount || 0);
+  if (!Number.isFinite(stbxAmt) || stbxAmt <= 0) {
+    return res.status(400).json({ ok: false, message: 'Enter a valid STBX amount' });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const u = await ensureUser(client, req.tgUser);
+    if (Number(u.stbx_balance) < stbxAmt) {
+      await client.query('ROLLBACK');
+      const data = await buildBootstrapPayload(tid);
+      return res.status(400).json({ ok: false, message: 'Insufficient STBX balance', data });
+    }
+    const cfg = getConfig();
+    const gramOut = roundGram((stbxAmt * cfg.stbx_usd_price) / cfg.ton_usd_price);
+    await client.query(
+      `UPDATE users SET stbx_balance = stbx_balance - $2, gram_balance = gram_balance + $3 WHERE telegram_id = $1`,
+      [tid, stbxAmt, gramOut]
+    );
+    await client.query(
+      `INSERT INTO activity_log (telegram_id, title, type, delta_stbx, delta_gram) VALUES ($1,$2,'convert',$3,$4)`,
+      [tid, `Converted ${stbxAmt} STBX → GRAM`, -stbxAmt, gramOut]
+    );
+    await client.query('COMMIT');
+    const data = await buildBootstrapPayload(tid);
+    res.json({ ok: true, gramOut, data });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ ok: false, message: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+app.post('/api/verify-wallet', requireTelegramUser, async (req, res) => {
+  const tid = req.tgUser.telegram_id;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const u = await ensureUser(client, req.tgUser);
     if (!u.is_verified) {
       await client.query(`UPDATE users SET is_verified = TRUE WHERE telegram_id = $1`, [tid]);
       await client.query(
@@ -107,63 +514,68 @@ app.post('/api/verify-wallet', async (req, res) => {
       }
     }
     await client.query('COMMIT');
-    res.json({ ok: true, referral_bonus_stbx: 5 });
+    const data = await buildBootstrapPayload(tid);
+    res.json({ ok: true, referral_bonus_stbx: 5, data });
   } catch (err) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ ok: false, message: err.message });
   } finally {
     client.release();
   }
 });
 
-app.post('/api/withdraw', async (req, res) => {
-  const tid = String(req.headers['x-telegram-id'] || req.body?.telegram_id || '');
+app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
+  const tid = req.tgUser.telegram_id;
   const amountStbx = Number(req.body?.amount_stbx ?? req.body?.amount ?? 0);
   const wallet = String(req.body?.wallet || '').trim();
   const MIN_STBX = 15;
-  if (!tid) return res.status(401).json({ error: 'Missing telegram_id' });
-  if (amountStbx < MIN_STBX) return res.status(400).json({ error: `Minimum withdrawal is ${MIN_STBX} STBX` });
+  if (amountStbx < MIN_STBX) return res.status(400).json({ ok: false, message: `Minimum withdrawal is ${MIN_STBX} STBX` });
   if (!wallet || (!wallet.startsWith('UQ') && !wallet.startsWith('EQ')) || wallet.length < 18) {
-    return res.status(400).json({ error: 'Enter a valid TON wallet address' });
+    return res.status(400).json({ ok: false, message: 'Enter a valid TON wallet address (UQ... / EQ...)' });
   }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const uRes = await client.query('SELECT * FROM users WHERE telegram_id = $1 FOR UPDATE', [tid]);
-    const u = uRes.rows[0];
-    if (!u || !u.is_verified) {
+    const u = await ensureUser(client, req.tgUser);
+    if (!u.is_verified) {
       await client.query('ROLLBACK');
-      return res.status(403).json({ error: 'Complete one-time 0.05 TON wallet verification first.' });
+      const data = await buildBootstrapPayload(tid);
+      return res.status(403).json({ ok: false, message: 'Complete one-time 0.05 TON wallet verification first.', data });
     }
     if (Number(u.stbx_balance) < amountStbx) {
       await client.query('ROLLBACK');
-      return res.status(400).json({ error: 'Insufficient STBX balance' });
+      const data = await buildBootstrapPayload(tid);
+      return res.status(400).json({ ok: false, message: 'Insufficient STBX balance', data });
     }
-    const stbxUsd = Number(process.env.STBX_USD_PRICE || 0.002);
-    const tonUsd = Number(process.env.TON_USD_PRICE || 3.20);
-    const gramOut = Number(((amountStbx * stbxUsd) / tonUsd).toFixed(6));
+    const cfg = getConfig();
+    const gramOut = roundGram((amountStbx * cfg.stbx_usd_price) / cfg.ton_usd_price);
     await client.query(`UPDATE users SET stbx_balance = stbx_balance - $2, wallet_address = $3 WHERE telegram_id = $1`, [tid, amountStbx, wallet]);
     const wd = await client.query(
       `INSERT INTO withdrawals (telegram_id, amount_gram, wallet_address) VALUES ($1,$2,$3) RETURNING *`,
       [tid, gramOut, wallet]
     );
+    await client.query(
+      `INSERT INTO activity_log (telegram_id, title, type, delta_stbx, delta_gram) VALUES ($1,$2,'withdraw',$3,0)`,
+      [tid, `Payout Queued · ${wallet.slice(0, 6)}...${wallet.slice(-4)}`, -amountStbx]
+    );
     await client.query('COMMIT');
-    res.json({ ok: true, amount_stbx: amountStbx, amount_gram: gramOut, withdrawal: wd.rows[0], message: 'Auto-paid within 30 mins' });
+    const data = await buildBootstrapPayload(tid);
+    res.json({ ok: true, amount_stbx: amountStbx, amount_gram: gramOut, withdrawal: wd.rows[0], message: 'Auto-paid within 30 mins', data });
   } catch (err) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ ok: false, message: err.message });
   } finally {
     client.release();
   }
 });
+
+app.use('/api/boost-plans', requireTelegramUser, boostPlansRouter);
 
 async function bootstrap() {
   if (process.env.DATABASE_URL) {
     await initDatabase();
     await initBoostPlanTables();
     console.log('[DB] STARBOX PostgreSQL schema ready.');
-  } else {
-    console.log('[DB] Running in preview mode (set DATABASE_URL in .env to enable live DB persistence).');
   }
   startBot();
   app.listen(PORT, () => console.log(`[Server] STARBOX API listening on port ${PORT}`));

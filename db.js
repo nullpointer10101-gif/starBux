@@ -94,6 +94,15 @@ async function initDatabase() {
       delta_gram NUMERIC(12,6) DEFAULT 0,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS game_runs (
+      id SERIAL PRIMARY KEY,
+      telegram_id TEXT NOT NULL REFERENCES users(telegram_id),
+      game_key TEXT NOT NULL,
+      reward_stbx NUMERIC(12,4) DEFAULT 0,
+      run_date DATE DEFAULT CURRENT_DATE,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
   `);
 
   for (const t of SEED_TASKS) {
