@@ -1,9 +1,11 @@
 require('dotenv').config();
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
-const { pool, initDatabase, CHECKIN_DAYS } = require('./db');
+const { pool, initDatabase, CHECKIN_DAYS, getDynamicState } = require('./db');
 const { startBot } = require('./bot');
 const { router: boostPlansRouter, initBoostPlanTables } = require('./routes/boostPlans');
+const adminRouter = require('./routes/admin');
 const { requireTelegramUser } = require('./utils/telegramAuth');
 
 const app = express();
@@ -25,21 +27,32 @@ const GAMES_CATALOG = [
 const roundStbx = (v) => Math.round(Number(v || 0) * 10000) / 10000;
 const roundGram = (v) => Math.round(Number(v || 0) * 1000000) / 1000000;
 
-function getConfig() {
+function getConfig(state = null) {
+  const s = state?.settings || {};
   const now = new Date();
   const nextMidnightUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   const resetSeconds = Math.max(60, Math.floor((nextMidnightUtc - now.getTime()) / 1000));
   return {
-    bot_username: 'starboxnftbot',
-    bot_url: 'https://t.me/starboxnftbot',
-    stbx_usd_price: Number(process.env.STBX_USD_PRICE || 0.002),
-    ton_usd_price: Number(process.env.TON_USD_PRICE || 3.20),
-    verify_ton_amount: Number(process.env.VERIFY_TON_AMOUNT || 0.05),
-    official_wallet: process.env.OFFICIAL_WALLET || 'UQA8f9SLFDfZy3-MbKJrA7cyDX_lea8E4aAm425WKkPVerc6',
-    ads_1_max: ADS_1_MAX,
-    ads_2_max: ADS_2_MAX,
-    ads_1_reward: ADS_1_REWARD,
-    ads_2_reward: ADS_2_REWARD,
+    app_name: s.app_name || 'STARBX EARN',
+    bot_username: s.bot_username || 'starboxnftbot',
+    bot_url: s.bot_url || 'https://t.me/starboxnftbot',
+    cs_support_handle: s.cs_support_handle || '@Bonkcs99',
+    cs_support_url: s.cs_support_url || 'https://t.me/Bonkcs99',
+    stbx_usd_price: Number(s.stbx_usd_price || process.env.STBX_USD_PRICE || 0.002),
+    ton_usd_price: Number(s.ton_usd_price || process.env.TON_USD_PRICE || 3.20),
+    verify_ton_amount: Number(s.verify_ton_amount || process.env.VERIFY_TON_AMOUNT || 0.05),
+    min_withdraw_stbx: Number(s.min_withdraw_stbx || 15),
+    referral_bonus_stbx: Number(s.referral_bonus_stbx || 5),
+    official_wallet: s.official_wallet || process.env.OFFICIAL_WALLET || 'UQA8f9SLFDfZy3-MbKJrA7cyDX_lea8E4aAm425WKkPVerc6',
+    ads_1_max: Number(s.ads_1_max || ADS_1_MAX),
+    ads_2_max: Number(s.ads_2_max || ADS_2_MAX),
+    ads_1_reward: Number(s.ads_1_reward || ADS_1_REWARD),
+    ads_2_reward: Number(s.ads_2_reward || ADS_2_REWARD),
+    max_total_games_per_day: Number(s.max_total_games_per_day || 15),
+    game_cooldown_seconds: Number(s.game_cooldown_seconds || 15),
+    maintenance_mode: String(s.maintenance_mode || 'false') === 'true',
+    maintenance_message: s.maintenance_message || 'Maintenance in progress.',
+    announcement_banner: s.announcement_banner || '',
     reset_seconds: resetSeconds,
   };
 }
@@ -103,8 +116,13 @@ async function ensureUser(client, tgUser, startParam = '') {
 async function buildBootstrapPayload(telegramId) {
   const today = new Date().toISOString().slice(0, 10);
 
-  const uRes = await pool.query('SELECT * FROM users WHERE telegram_id = $1', [telegramId]);
+  const [state, uRes] = await Promise.all([
+    getDynamicState(),
+    pool.query('SELECT * FROM users WHERE telegram_id = $1', [telegramId]),
+  ]);
   const u = uRes.rows[0];
+  const cfg = getConfig(state);
+  const refBonus = cfg.referral_bonus_stbx;
 
   const lastCheckin = u.last_checkin_date ? new Date(u.last_checkin_date).toISOString().slice(0, 10) : null;
   const checkedInToday = lastCheckin === today;
@@ -174,7 +192,8 @@ async function buildBootstrapPayload(telegramId) {
   });
 
   const extraPassRuns = u.has_game_pass ? 5 : 0;
-  const games = GAMES_CATALOG.map((g) => {
+  const dynamicGames = state.games && state.games.length ? state.games : GAMES_CATALOG;
+  const games = dynamicGames.map((g) => {
     if (g.locked) return { ...g, runs_left: 0 };
     const maxRuns = g.max_runs + extraPassRuns;
     const used = runsByKey[g.key] || 0;
@@ -192,12 +211,12 @@ async function buildBootstrapPayload(telegramId) {
       color: palette[idx % palette.length],
       joined_ago: formatRelativeTime(f.created_at),
       status: f.is_verified ? 'verified' : 'pending',
-      earned_stbx: f.referral_bonus_paid ? 5 : 0,
+      earned_stbx: f.referral_bonus_paid ? refBonus : 0,
     };
   });
 
   const activeFriendsCount = friendsRes.rows.filter((f) => f.is_verified).length;
-  const refEarnedStbx = friendsRes.rows.filter((f) => f.referral_bonus_paid).length * 5;
+  const refEarnedStbx = friendsRes.rows.filter((f) => f.referral_bonus_paid).length * refBonus;
 
   const activity = activityRes.rows.map((a) => ({
     id: String(a.id),
@@ -248,26 +267,38 @@ async function buildBootstrapPayload(telegramId) {
     games,
     friends,
     activity,
-    checkin_days: CHECKIN_DAYS,
+    checkin_days: state.checkin_days || CHECKIN_DAYS,
+    plans: state.plans || [],
     workshop_milestones: [
       { id: 'wm_streak', title: 'Daily Check-In Streak', detail: 'Check in 7 days in a row', current: Math.min(7, Number(u.streak_day || 1) - (checkedInToday ? 0 : 1)), target: 7, pct_weight: 35 },
       { id: 'wm_ads', title: 'Watch & Earn Ads', detail: 'Complete 15 rewarded ads', current: Math.min(15, totalAdsToday), target: 15, pct_weight: 35 },
       { id: 'wm_refs', title: 'Verified Friends', detail: 'Invite 3 friends who verify', current: Math.min(3, activeFriendsCount), target: 3, pct_weight: 30 },
     ],
-    config: getConfig(),
+    config: cfg,
   };
 }
 
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
-// Public health & config endpoints
-app.get('/api/health', (req, res) => {
-  res.json({ ok: true, service: 'STARBOX STBX API', ts: new Date().toISOString() });
+// Serve Web Admin Panel (browser-only, NO Telegram required)
+app.use('/admin', express.static(path.join(__dirname, 'public', 'admin')));
+app.get('/admin/*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'admin', 'index.html'));
 });
 
-app.get('/api/config', (req, res) => {
-  res.json(getConfig());
+// Public health & config endpoints
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, service: 'STARBX EARN API', ts: new Date().toISOString() });
+});
+
+app.get('/api/config', async (req, res) => {
+  try {
+    const state = process.env.DATABASE_URL ? await getDynamicState() : null;
+    res.json(getConfig(state));
+  } catch {
+    res.json(getConfig());
+  }
 });
 
 // Require DB for all stateful routes below
@@ -277,6 +308,9 @@ app.use('/api/*', (req, res, next) => {
   }
   next();
 });
+
+// Web Admin REST API (protected by ADMIN_PASSWORD, NO Telegram auth)
+app.use('/api/admin', adminRouter);
 
 const REQUIRED_CHANNELS = [
   { id: 'main', username: 'starbxearn', title: 'STARBX EARN Official', url: 'https://t.me/starbxearn' },
@@ -288,9 +322,16 @@ async function checkRequiredChannels(telegramId) {
   if (!token) {
     return { all_joined: true, missing_channels: [] };
   }
+  let channels = REQUIRED_CHANNELS;
+  try {
+    const state = await getDynamicState();
+    if (Array.isArray(state.channels)) channels = state.channels;
+  } catch {}
+  if (!channels.length) return { all_joined: true, missing_channels: [] };
+
   const activeStatuses = new Set(['creator', 'administrator', 'member', 'restricted']);
   const checks = await Promise.all(
-    REQUIRED_CHANNELS.map(async (ch) => {
+    channels.map(async (ch) => {
       try {
         const url = `https://api.telegram.org/bot${token}/getChatMember?chat_id=@${ch.username}&user_id=${encodeURIComponent(telegramId)}`;
         const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
@@ -353,7 +394,9 @@ app.post('/api/checkin', requireTelegramUser, async (req, res) => {
       const data = await buildBootstrapPayload(tid);
       return res.status(400).json({ ok: false, message: 'Already claimed today', data });
     }
-    const dayInfo = CHECKIN_DAYS.find((d) => d.day === Number(u.streak_day || 1)) || CHECKIN_DAYS[0];
+    const state = await getDynamicState();
+    const checkinDays = state.checkin_days || CHECKIN_DAYS;
+    const dayInfo = checkinDays.find((d) => d.day === Number(u.streak_day || 1)) || checkinDays[0];
     const nextDay = Number(u.streak_day || 1) >= 7 ? 1 : Number(u.streak_day || 1) + 1;
     await client.query(
       `UPDATE users SET stbx_balance = stbx_balance + $2, streak_day = $3, last_checkin_date = CURRENT_DATE WHERE telegram_id = $1`,
@@ -377,8 +420,10 @@ app.post('/api/checkin', requireTelegramUser, async (req, res) => {
 app.post('/api/ad', requireTelegramUser, async (req, res) => {
   const tid = req.tgUser.telegram_id;
   const slot = Number(req.body?.slot) === 2 ? 2 : 1;
-  const maxViews = slot === 1 ? ADS_1_MAX : ADS_2_MAX;
-  const reward = slot === 1 ? ADS_1_REWARD : ADS_2_REWARD;
+    const state = await getDynamicState();
+    const cfg = getConfig(state);
+    const maxViews = slot === 1 ? cfg.ads_1_max : cfg.ads_2_max;
+    const reward = slot === 1 ? cfg.ads_1_reward : cfg.ads_2_reward;
 
   const client = await pool.connect();
   try {
@@ -468,7 +513,10 @@ app.post('/api/task', requireTelegramUser, async (req, res) => {
 app.post('/api/game', requireTelegramUser, async (req, res) => {
   const tid = req.tgUser.telegram_id;
   const key = String(req.body?.key || '');
-  const game = GAMES_CATALOG.find((g) => g.key === key && !g.locked);
+  const state = await getDynamicState();
+  const cfg = getConfig(state);
+  const catalog = state.games && state.games.length ? state.games : GAMES_CATALOG;
+  const game = catalog.find((g) => g.key === key && !g.locked);
   if (!game) return res.status(400).json({ ok: false, message: 'Game unavailable' });
 
   const client = await pool.connect();
@@ -476,17 +524,18 @@ app.post('/api/game', requireTelegramUser, async (req, res) => {
     await client.query('BEGIN');
     const u = await ensureUser(client, req.tgUser);
     const maxRuns = game.max_runs + (u.has_game_pass ? 5 : 0);
-    const maxTotalRuns = 15 + (u.has_game_pass ? 15 : 0);
+    const maxTotalRuns = cfg.max_total_games_per_day + (u.has_game_pass ? 15 : 0);
+    const cooldownMs = Math.max(0, cfg.game_cooldown_seconds) * 1000;
 
-    // Anti-spam: 15-second cooldown between game claims
+    // Anti-spam: dynamic cooldown between game claims
     const lastRunRes = await client.query(
       `SELECT created_at FROM game_runs WHERE telegram_id = $1 ORDER BY id DESC LIMIT 1`,
       [tid]
     );
-    if (lastRunRes.rows.length > 0) {
+    if (lastRunRes.rows.length > 0 && cooldownMs > 0) {
       const elapsedMs = Date.now() - new Date(lastRunRes.rows[0].created_at).getTime();
-      if (elapsedMs < 15000) {
-        const waitSec = Math.ceil((15000 - elapsedMs) / 1000);
+      if (elapsedMs < cooldownMs) {
+        const waitSec = Math.ceil((cooldownMs - elapsedMs) / 1000);
         await client.query('ROLLBACK');
         const data = await buildBootstrapPayload(tid);
         return res.status(429).json({ ok: false, message: `Please wait ${waitSec}s before claiming next game.`, data });
@@ -556,7 +605,8 @@ app.post('/api/convert', requireTelegramUser, async (req, res) => {
       const data = await buildBootstrapPayload(tid);
       return res.status(400).json({ ok: false, message: 'Insufficient STBX balance', data });
     }
-    const cfg = getConfig();
+    const state = await getDynamicState();
+    const cfg = getConfig(state);
     const gramOut = roundGram((stbxAmt * cfg.stbx_usd_price) / cfg.ton_usd_price);
     await client.query(
       `UPDATE users SET stbx_balance = stbx_balance - $2, gram_balance = gram_balance + $3 WHERE telegram_id = $1`,
@@ -619,7 +669,9 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
   const tid = req.tgUser.telegram_id;
   const amountStbx = Number(req.body?.amount_stbx ?? req.body?.amount ?? 0);
   const wallet = String(req.body?.wallet || '').trim();
-  const MIN_STBX = 15;
+  const state = await getDynamicState();
+  const cfg = getConfig(state);
+  const MIN_STBX = cfg.min_withdraw_stbx || 15;
   if (amountStbx < MIN_STBX) return res.status(400).json({ ok: false, message: `Minimum withdrawal is ${MIN_STBX} STBX` });
   if (!wallet || (!wallet.startsWith('UQ') && !wallet.startsWith('EQ')) || wallet.length < 18) {
     return res.status(400).json({ ok: false, message: 'Enter a valid TON wallet address (UQ... / EQ...)' });
@@ -631,19 +683,18 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
     if (!u.is_verified) {
       await client.query('ROLLBACK');
       const data = await buildBootstrapPayload(tid);
-      return res.status(403).json({ ok: false, message: 'Complete one-time 0.05 TON wallet verification first.', data });
+      return res.status(403).json({ ok: false, message: `Complete one-time ${cfg.verify_ton_amount} TON wallet verification first.`, data });
     }
     if (Number(u.stbx_balance) < amountStbx) {
       await client.query('ROLLBACK');
       const data = await buildBootstrapPayload(tid);
       return res.status(400).json({ ok: false, message: 'Insufficient STBX balance', data });
     }
-    const cfg = getConfig();
     const gramOut = roundGram((amountStbx * cfg.stbx_usd_price) / cfg.ton_usd_price);
     await client.query(`UPDATE users SET stbx_balance = stbx_balance - $2, wallet_address = $3 WHERE telegram_id = $1`, [tid, amountStbx, wallet]);
     const wd = await client.query(
-      `INSERT INTO withdrawals (telegram_id, amount_gram, wallet_address) VALUES ($1,$2,$3) RETURNING *`,
-      [tid, gramOut, wallet]
+      `INSERT INTO withdrawals (telegram_id, amount_gram, amount_stbx, wallet_address) VALUES ($1,$2,$3,$4) RETURNING *`,
+      [tid, gramOut, amountStbx, wallet]
     );
     await client.query(
       `INSERT INTO activity_log (telegram_id, title, type, delta_stbx, delta_gram) VALUES ($1,$2,'withdraw',$3,0)`,

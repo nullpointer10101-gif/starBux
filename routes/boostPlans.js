@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { pool } = require('../db');
+const { pool, getDynamicState } = require('../db');
 
 const BOOST_PLANS = [
   { key: 'starter_05', name: 'Starter Plan', price_gram: 0.5, validity_days: 5, daily_stbx: 25 },
@@ -8,6 +8,14 @@ const BOOST_PLANS = [
   { key: 'ultra_3', name: 'Ultra Plan', price_gram: 3, validity_days: 15, daily_stbx: 65 },
   { key: 'apex_5', name: 'Apex Plan', price_gram: 5, validity_days: 20, daily_stbx: 90 },
 ];
+
+async function getActiveCatalog() {
+  try {
+    const state = await getDynamicState();
+    if (Array.isArray(state.plans) && state.plans.length > 0) return state.plans;
+  } catch {}
+  return BOOST_PLANS;
+}
 
 async function initBoostPlanTables() {
   await pool.query(`
@@ -52,7 +60,8 @@ router.get('/', async (req, res) => {
       const uRes = await pool.query(`SELECT deposited_gram_balance FROM users WHERE telegram_id = $1`, [tid]);
       depositedGram = Number(uRes.rows[0]?.deposited_gram_balance || 0);
     }
-    res.json({ plans: BOOST_PLANS, active_plans: activePlans, deposited_gram_balance: depositedGram });
+    const catalog = await getActiveCatalog();
+    res.json({ plans: catalog, active_plans: activePlans, deposited_gram_balance: depositedGram });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -65,7 +74,8 @@ router.get('/', async (req, res) => {
  */
 router.post('/buy', async (req, res) => {
   const tid = String(req.headers['x-telegram-id'] || req.body?.telegram_id || '');
-  const plan = BOOST_PLANS.find((p) => p.key === req.body?.plan_key);
+  const catalog = await getActiveCatalog();
+  const plan = catalog.find((p) => p.key === req.body?.plan_key && !p.coming_soon);
   if (!tid || !plan) return res.status(400).json({ error: 'Invalid user or plan' });
 
   const client = await pool.connect();

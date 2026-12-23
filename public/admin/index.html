@@ -1,0 +1,1179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STARBX EARN · Web Admin Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #080b12;
+      --bg2: #0e1320;
+      --card: #131a2b;
+      --card-hover: #182138;
+      --border: rgba(148, 163, 184, 0.14);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --indigo: #6366f1;
+      --gold: #facc15;
+      --green: #10b981;
+      --red: #f43f5e;
+      --amber: #f59e0b;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 12% 0%, rgba(56,189,248,0.08), transparent 36%),
+                  radial-gradient(circle at 90% 10%, rgba(250,204,21,0.06), transparent 32%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 13.5px;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .hidden { display: none !important; }
+
+    /* Login */
+    #login-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 32px 28px;
+      box-shadow: 0 30px 70px rgba(0,0,0,0.55);
+    }
+    .brand-mark {
+      width: 46px; height: 46px; border-radius: 14px;
+      background: linear-gradient(135deg, var(--blue), var(--indigo));
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 22px; color: #fff;
+      box-shadow: 0 10px 28px rgba(56,189,248,0.35);
+      margin-bottom: 16px;
+    }
+    .login-card h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .login-card p { color: var(--muted); font-size: 12.5px; margin-top: 4px; margin-bottom: 22px; }
+
+    /* Inputs & Buttons */
+    label.field { display: block; margin-bottom: 12px; }
+    label.field span {
+      display: block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.05em; color: var(--muted); margin-bottom: 5px;
+    }
+    input, select, textarea {
+      width: 100%;
+      background: #0a0f1c;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9.5px 12px;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--blue); }
+    textarea { min-height: 92px; resize: vertical; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: transform .1s, opacity .15s, background .15s;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, #0ea5e9, #4f46e5); color: #fff; }
+    .btn-gold { background: linear-gradient(135deg, #facc15, #f59e0b); color: #1c1917; }
+    .btn-green { background: rgba(16,185,129,0.16); color: #34d399; border-color: rgba(16,185,129,0.35); }
+    .btn-red { background: rgba(244,63,94,0.15); color: #fb7185; border-color: rgba(244,63,94,0.32); }
+    .btn-ghost { background: rgba(255,255,255,0.05); color: var(--text); border-color: var(--border); }
+    .btn-sm { padding: 5.5px 10px; font-size: 11.5px; border-radius: 8px; }
+
+    /* App Layout */
+    #app { display: flex; min-height: 100vh; }
+    aside {
+      width: 242px;
+      background: var(--bg2);
+      border-right: 1px solid var(--border);
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    .side-brand {
+      display: flex; align-items: center; gap: 10px;
+      padding: 4px 8px 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .side-brand .brand-mark { width: 34px; height: 34px; font-size: 16px; border-radius: 10px; margin: 0; }
+    .side-brand strong { font-size: 14px; font-weight: 800; display: block; }
+    .side-brand small { font-size: 10.5px; color: var(--blue); font-weight: 600; }
+    .nav-item {
+      width: 100%;
+      display: flex; align-items: center; gap: 10px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 9.5px 12px;
+      border-radius: 11px;
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      margin-bottom: 3px;
+      text-align: left;
+      transition: all .14s;
+    }
+    .nav-item:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+    .nav-item.active {
+      background: rgba(56,189,248,0.12);
+      border-color: rgba(56,189,248,0.28);
+      color: var(--blue);
+    }
+    .side-foot { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); }
+
+    main { flex: 1; min-width: 0; padding: 24px 28px 60px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 22px;
+    }
+    .topbar h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .topbar p { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+
+    /* Cards & Grids */
+    .grid { display: grid; gap: 14px; }
+    .g-4 { grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); }
+    .g-3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .g-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .card h3 { font-size: 14px; font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .kpi-val { font-size: 24px; font-weight: 800; margin-top: 6px; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2.5px 8px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+    }
+    .b-green { background: rgba(16,185,129,0.16); color: #34d399; }
+    .b-red { background: rgba(244,63,94,0.16); color: #fb7185; }
+    .b-amber { background: rgba(245,158,11,0.16); color: #fbbf24; }
+    .b-blue { background: rgba(56,189,248,0.16); color: #38bdf8; }
+    .b-gray { background: rgba(148,163,184,0.16); color: #cbd5e1; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; min-width: 640px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+    th { background: rgba(255,255,255,0.03); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+
+    /* Toolbar */
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .toolbar input { max-width: 280px; }
+    .toolbar select { max-width: 170px; }
+
+    /* Bar chart */
+    .bars { display: flex; align-items: flex-end; gap: 10px; height: 140px; padding-top: 12px; }
+    .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 6px; }
+    .bar-fill { width: 100%; max-width: 38px; border-radius: 8px 8px 4px 4px; background: linear-gradient(180deg, var(--blue), var(--indigo)); min-height: 4px; transition: height .3s; }
+    .bar-day { font-size: 10.5px; color: var(--muted); }
+    .bar-cnt { font-size: 11px; font-weight: 700; }
+
+    /* Modal */
+    #modal-backdrop {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(2,6,23,0.78); backdrop-filter: blur(5px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal {
+      width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 22px;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.65);
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .modal-head h3 { font-size: 16px; font-weight: 800; margin: 0; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > * { flex: 1; min-width: 140px; }
+
+    /* Toast */
+    #toast {
+      position: fixed; top: 18px; right: 18px; z-index: 200;
+      padding: 11px 16px; border-radius: 12px;
+      font-weight: 700; font-size: 12.5px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+      border: 1px solid var(--border);
+      background: #1e293b; color: #fff;
+    }
+    #toast.ok { background: #064e3b; border-color: #10b981; color: #d1fae5; }
+    #toast.err { background: #4c0519; border-color: #f43f5e; color: #ffe4e6; }
+
+    @media (max-width: 820px) {
+      #app { flex-direction: column; }
+      aside { width: 100%; height: auto; position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 10px; }
+      .side-brand { border: none; padding: 4px; margin: 0; width: 100%; }
+      .nav-item { width: auto; padding: 7px 10px; font-size: 12px; }
+      .side-foot { margin: 0; border: none; padding: 0; margin-left: auto; }
+      main { padding: 16px 14px 48px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toast" class="hidden"></div>
+
+  <!-- LOGIN SCREEN -->
+  <div id="login-screen">
+    <form class="login-card" onsubmit="handleLogin(event)">
+      <div class="brand-mark">★</div>
+      <h1>STARBX EARN Admin</h1>
+      <p>Browser Web Console · Dynamic Mini App Control</p>
+      <label class="field">
+        <span>Username</span>
+        <input id="login-user" type="text" value="admin" autocomplete="username" required />
+      </label>
+      <label class="field">
+        <span>Admin Password</span>
+        <input id="login-pass" type="password" placeholder="Enter ADMIN_PASSWORD" autocomplete="current-password" required />
+      </label>
+      <div id="login-error" class="hidden" style="color:#fb7185;font-size:12px;font-weight:600;margin-bottom:12px;"></div>
+      <button id="login-btn" class="btn btn-primary" style="width:100%;padding:11px;" type="submit">Sign In to Console</button>
+      <p style="margin:14px 0 0;font-size:11px;text-align:center;">Protected by server-side <span class="mono">ADMIN_PASSWORD</span>. No Telegram required.</p>
+    </form>
+  </div>
+
+  <!-- MAIN CONSOLE -->
+  <div id="app" class="hidden">
+    <aside>
+      <div class="side-brand">
+        <div class="brand-mark">★</div>
+        <div>
+          <strong>STARBX EARN</strong>
+          <small>Web Admin Console</small>
+        </div>
+      </div>
+      <button class="nav-item active" data-tab="overview">📊 Overview</button>
+      <button class="nav-item" data-tab="users">👥 Users</button>
+      <button class="nav-item" data-tab="withdrawals">💸 Withdrawals</button>
+      <button class="nav-item" data-tab="deposits">💎 Deposits</button>
+      <button class="nav-item" data-tab="tasks">✅ Tasks</button>
+      <button class="nav-item" data-tab="plans">🚀 STBX Plans</button>
+      <button class="nav-item" data-tab="games">🎮 Games</button>
+      <button class="nav-item" data-tab="channels">📢 Channels & Check-In</button>
+      <button class="nav-item" data-tab="broadcast">📣 Broadcast</button>
+      <button class="nav-item" data-tab="settings">⚙️ Settings</button>
+      <div class="side-foot">
+        <button class="btn btn-ghost btn-sm" style="width:100%;" onclick="logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <main>
+      <div class="topbar">
+        <div>
+          <h2 id="page-title">Overview</h2>
+          <p id="page-sub">Live metrics across STARBX EARN</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="refreshTab()">↻ Refresh</button>
+      </div>
+      <div id="content"></div>
+    </main>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modal-backdrop" class="hidden" onclick="if(event.target===this) closeModal()">
+    <div class="modal" id="modal-box"></div>
+  </div>
+
+<script>
+const TOKEN_KEY = 'starbx_admin_token';
+let token = localStorage.getItem(TOKEN_KEY) || '';
+let currentTab = 'overview';
+
+const TAB_META = {
+  overview: ['Overview', 'Live metrics, growth & activity across STARBX EARN'],
+  users: ['Users', 'Search, verify, ban, inspect & adjust STBX/GRAM balances'],
+  withdrawals: ['Withdrawals', 'Approve payouts (optional proof post) or reject with STBX refund'],
+  deposits: ['Deposits', 'Verified on-chain TON transfers & manual credits'],
+  tasks: ['Tasks Manager', 'Create, edit, toggle or remove live Mini App tasks'],
+  plans: ['STBX Earning Plans', 'Manage plan tiers, prices, daily returns & active user plans'],
+  games: ['Arcade Games', 'Configure daily runs, max rewards & lock state per game'],
+  channels: ['Channels & Check-In', 'Forced Telegram join channels & 7-day check-in rewards'],
+  broadcast: ['Telegram Broadcast', 'Send live HTML messages to users via @starboxnftbot'],
+  settings: ['Global Settings', 'Dynamic economy, wallet, limits, banner & maintenance mode'],
+};
+
+function toast(msg, type = 'ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = type;
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => el.classList.add('hidden'), 3200);
+}
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function fmtDate(d) {
+  if (!d) return '—';
+  return new Date(d).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+}
+
+async function api(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`/api/admin${path}`, { ...opts, headers });
+  const json = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== '/login') {
+    logout();
+    throw new Error('Session expired — please sign in again.');
+  }
+  if (!res.ok) throw new Error(json.error || json.message || `Error ${res.status}`);
+  return json;
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  const btn = document.getElementById('login-btn');
+  const errEl = document.getElementById('login-error');
+  errEl.classList.add('hidden');
+  btn.disabled = true;
+  try {
+    const username = document.getElementById('login-user').value.trim();
+    const password = document.getElementById('login-pass').value;
+    const data = await api('/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+    token = data.token;
+    localStorage.setItem(TOKEN_KEY, token);
+    showApp();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function logout() {
+  token = '';
+  localStorage.removeItem(TOKEN_KEY);
+  document.getElementById('app').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
+}
+
+function showApp() {
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  switchTab(currentTab);
+}
+
+function openModal(title, html) {
+  document.getElementById('modal-box').innerHTML = `
+    <div class="modal-head">
+      <h3>${esc(title)}</h3>
+      <button class="btn btn-ghost btn-sm" onclick="closeModal()">✕</button>
+    </div>
+    ${html}
+  `;
+  document.getElementById('modal-backdrop').classList.remove('hidden');
+}
+
+function closeModal() {
+  document.getElementById('modal-backdrop').classList.add('hidden');
+}
+
+document.querySelectorAll('.nav-item').forEach((btn) => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  const [title, sub] = TAB_META[tab] || [tab, ''];
+  document.getElementById('page-title').textContent = title;
+  document.getElementById('page-sub').textContent = sub;
+  refreshTab();
+}
+
+async function refreshTab() {
+  const c = document.getElementById('content');
+  c.innerHTML = '<div class="card" style="color:var(--muted)">Loading live data…</div>';
+  try {
+    if (currentTab === 'overview') return await renderOverview(c);
+    if (currentTab === 'users') return await renderUsers(c);
+    if (currentTab === 'withdrawals') return await renderWithdrawals(c);
+    if (currentTab === 'deposits') return await renderDeposits(c);
+    if (currentTab === 'tasks') return await renderTasks(c);
+    if (currentTab === 'plans') return await renderPlans(c);
+    if (currentTab === 'games') return await renderGames(c);
+    if (currentTab === 'channels') return await renderChannels(c);
+    if (currentTab === 'broadcast') return await renderBroadcast(c);
+    if (currentTab === 'settings') return await renderSettings(c);
+  } catch (err) {
+    c.innerHTML = `<div class="card" style="color:#fb7185">${esc(err.message)}</div>`;
+  }
+}
+
+/* ---------- 1. OVERVIEW ---------- */
+async function renderOverview(c) {
+  const d = await api('/stats');
+  const maxReg = Math.max(1, ...d.daily_registrations.map((x) => x.count));
+  c.innerHTML = `
+    <div class="grid g-4" style="margin-bottom:14px">
+      <div class="card"><div class="kpi-label">Total Users</div><div class="kpi-val">${d.users.total_users}</div><div class="kpi-sub">+${d.users.new_today} today · ${d.users.banned_users} banned</div></div>
+      <div class="card"><div class="kpi-label">Verified Users</div><div class="kpi-val" style="color:var(--green)">${d.users.verified_users}</div><div class="kpi-sub">${d.users.vip_users} VIP Pass</div></div>
+      <div class="card"><div class="kpi-label">Pending Withdrawals</div><div class="kpi-val" style="color:var(--amber)">${d.withdrawals.pending_count}</div><div class="kpi-sub mono">${Number(d.withdrawals.pending_gram).toFixed(4)} TON queued</div></div>
+      <div class="card"><div class="kpi-label">Total Deposits</div><div class="kpi-val" style="color:var(--blue)">${Number(d.deposits.deposit_ton_total).toFixed(3)} TON</div><div class="kpi-sub">${d.deposits.deposit_count} confirmed TXs</div></div>
+      <div class="card"><div class="kpi-label">STBX Circulating</div><div class="kpi-val" style="color:var(--gold)">${Number(d.users.total_stbx).toFixed(1)}</div><div class="kpi-sub">Total user balances</div></div>
+      <div class="card"><div class="kpi-label">Active Plans</div><div class="kpi-val">${d.plans.active_plans}</div><div class="kpi-sub">${d.plans.total_plans_sold} sold · ${Number(d.plans.plans_revenue_ton).toFixed(2)} TON</div></div>
+      <div class="card"><div class="kpi-label">Ads Today</div><div class="kpi-val">${d.today.ads_today}</div><div class="kpi-sub">Watch & Earn views</div></div>
+      <div class="card"><div class="kpi-label">Games Today</div><div class="kpi-val">${d.today.games_today}</div><div class="kpi-sub">+${Number(d.today.game_stbx_today).toFixed(2)} STBX paid</div></div>
+    </div>
+
+    <div class="grid g-2" style="margin-bottom:14px">
+      <div class="card">
+        <h3>7-Day New Users</h3>
+        <div class="bars">
+          ${d.daily_registrations.map((r) => `
+            <div class="bar-col">
+              <div class="bar-cnt">${r.count}</div>
+              <div class="bar-fill" style="height:${Math.round((r.count / maxReg) * 95)}px"></div>
+              <div class="bar-day">${esc(r.day)}</div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+      <div class="card">
+        <h3>Newest Users</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>User</th><th>STBX</th><th>Status</th><th>Joined</th></tr></thead>
+            <tbody>
+              ${d.recent_users.map((u) => `
+                <tr>
+                  <td><b>${esc(u.first_name || 'Member')}</b><div class="mono" style="font-size:11px;color:var(--muted)">@${esc(u.username || u.telegram_id)}</div></td>
+                  <td class="mono">${Number(u.stbx_balance).toFixed(2)}</td>
+                  <td>${u.is_verified ? '<span class="badge b-green">Verified</span>' : '<span class="badge b-gray">Pending</span>'}</td>
+                  <td style="color:var(--muted)">${fmtDate(u.created_at)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Recent Platform Activity</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>User</th><th>Action</th><th>STBX</th><th>GRAM</th><th>Time</th></tr></thead>
+          <tbody>
+            ${d.recent_activity.map((a) => `
+              <tr>
+                <td class="mono">${esc(a.username ? '@'+a.username : a.telegram_id)}</td>
+                <td>${esc(a.title)}</td>
+                <td class="mono" style="color:${Number(a.delta_stbx)>=0?'var(--green)':'var(--red)'}">${Number(a.delta_stbx) ? (Number(a.delta_stbx)>0?'+':'')+Number(a.delta_stbx).toFixed(2) : '—'}</td>
+                <td class="mono" style="color:var(--blue)">${Number(a.delta_gram) ? Number(a.delta_gram).toFixed(4) : '—'}</td>
+                <td style="color:var(--muted)">${fmtDate(a.created_at)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+/* ---------- 2. USERS ---------- */
+let userQuery = '';
+let userFilter = 'all';
+async function renderUsers(c) {
+  const d = await api(`/users?q=${encodeURIComponent(userQuery)}&filter=${encodeURIComponent(userFilter)}&limit=80`);
+  c.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <input id="u-search" placeholder="Search ID, @username or name…" value="${esc(userQuery)}" />
+        <select id="u-filter">
+          <option value="all" ${userFilter==='all'?'selected':''}>All Users (${d.total})</option>
+          <option value="verified" ${userFilter==='verified'?'selected':''}>Verified Only</option>
+          <option value="unverified" ${userFilter==='unverified'?'selected':''}>Unverified</option>
+          <option value="vip" ${userFilter==='vip'?'selected':''}>VIP Pass</option>
+          <option value="banned" ${userFilter==='banned'?'selected':''}>Banned</option>
+        </select>
+        <button class="btn btn-primary btn-sm" onclick="userQuery=document.getElementById('u-search').value;userFilter=document.getElementById('u-filter').value;refreshTab()">Search</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>User</th><th>TG ID</th><th>STBX</th><th>Deposited TON</th><th>Refs</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${d.users.map((u) => `
+              <tr>
+                <td><b>${esc(u.first_name || 'Member')}</b><div style="font-size:11px;color:var(--muted)">@${esc(u.username || '—')}</div></td>
+                <td class="mono">${esc(u.telegram_id)}</td>
+                <td class="mono" style="color:var(--gold)">${Number(u.stbx_balance).toFixed(2)}</td>
+                <td class="mono" style="color:var(--blue)">${Number(u.deposited_gram_balance||0).toFixed(3)}</td>
+                <td class="mono">${u.ref_count}</td>
+                <td>
+                  ${u.is_banned ? '<span class="badge b-red">Banned</span>' : u.is_verified ? '<span class="badge b-green">Verified</span>' : '<span class="badge b-amber">Unverified</span>'}
+                </td>
+                <td><button class="btn btn-ghost btn-sm" onclick="openUserModal('${esc(u.telegram_id)}')">Manage</button></td>
+              </tr>
+            `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted)">No users found</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+async function openUserModal(tid) {
+  const d = await api(`/users/${encodeURIComponent(tid)}`);
+  const u = d.user;
+  openModal(`Manage ${u.first_name || tid}`, `
+    <div class="grid g-3" style="margin-bottom:14px">
+      <div class="card" style="padding:12px"><div class="kpi-label">STBX Balance</div><div class="kpi-val mono" style="font-size:18px;color:var(--gold)">${Number(u.stbx_balance).toFixed(2)}</div></div>
+      <div class="card" style="padding:12px"><div class="kpi-label">GRAM Balance</div><div class="kpi-val mono" style="font-size:18px;color:var(--blue)">${Number(u.gram_balance).toFixed(4)}</div></div>
+      <div class="card" style="padding:12px"><div class="kpi-label">Deposited TON</div><div class="kpi-val mono" style="font-size:18px;color:var(--green)">${Number(u.deposited_gram_balance||0).toFixed(4)}</div></div>
+    </div>
+    <div class="row" style="margin-bottom:14px">
+      <button class="btn ${u.is_verified?'btn-ghost':'btn-green'} btn-sm" onclick="toggleUserFlag('${u.telegram_id}',{is_verified:${!u.is_verified}})">${u.is_verified?'Unverify':'Mark Verified'}</button>
+      <button class="btn ${u.has_game_pass?'btn-ghost':'btn-gold'} btn-sm" onclick="toggleUserFlag('${u.telegram_id}',{has_game_pass:${!u.has_game_pass}})">${u.has_game_pass?'Remove VIP':'Give VIP Pass'}</button>
+      <button class="btn ${u.is_banned?'btn-green':'btn-red'} btn-sm" onclick="toggleUserFlag('${u.telegram_id}',{is_banned:${!u.is_banned}})">${u.is_banned?'Unban User':'Ban User'}</button>
+    </div>
+    <form onsubmit="adjustBalance(event,'${u.telegram_id}')" class="card" style="margin-bottom:14px">
+      <h3 style="margin-bottom:10px">Adjust Balance (+/-)</h3>
+      <div class="row">
+        <label class="field"><span>Δ STBX</span><input id="adj-stbx" type="number" step="0.01" value="0" /></label>
+        <label class="field"><span>Δ GRAM</span><input id="adj-gram" type="number" step="0.0001" value="0" /></label>
+        <label class="field"><span>Δ Deposited TON</span><input id="adj-dep" type="number" step="0.01" value="0" /></label>
+      </div>
+      <label class="field"><span>Reason / Note</span><input id="adj-note" placeholder="Bonus / Refund / Correction" /></label>
+      <button class="btn btn-primary btn-sm" type="submit">Apply Adjustment</button>
+    </form>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px"><b>Wallet:</b> <span class="mono">${esc(u.wallet_address || 'Not set')}</span> · <b>Referrals:</b> ${d.referrals.length} · <b>Deposits:</b> ${d.deposits.length} · <b>Withdrawals:</b> ${d.withdrawals.length}</div>
+  `);
+}
+
+async function toggleUserFlag(tid, body) {
+  try {
+    await api(`/users/${encodeURIComponent(tid)}`, { method: 'PATCH', body: JSON.stringify(body) });
+    toast('User updated');
+    openUserModal(tid);
+    refreshTab();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function adjustBalance(e, tid) {
+  e.preventDefault();
+  try {
+    await api(`/users/${encodeURIComponent(tid)}/adjust-balance`, {
+      method: 'POST',
+      body: JSON.stringify({
+        delta_stbx: Number(document.getElementById('adj-stbx').value || 0),
+        delta_gram: Number(document.getElementById('adj-gram').value || 0),
+        delta_deposited_gram: Number(document.getElementById('adj-dep').value || 0),
+        note: document.getElementById('adj-note').value || 'Admin adjustment',
+      }),
+    });
+    toast('Balance adjusted!');
+    openUserModal(tid);
+    refreshTab();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+/* ---------- 3. WITHDRAWALS ---------- */
+let wdStatus = 'all';
+async function renderWithdrawals(c) {
+  const d = await api(`/withdrawals?status=${encodeURIComponent(wdStatus)}`);
+  c.innerHTML = `
+    <div class="card">
+      <div class="toolbar">
+        <select onchange="wdStatus=this.value;refreshTab()">
+          <option value="all" ${wdStatus==='all'?'selected':''}>All Requests</option>
+          <option value="pending" ${wdStatus==='pending'?'selected':''}>Pending</option>
+          <option value="paid" ${wdStatus==='paid'?'selected':''}>Paid</option>
+          <option value="rejected" ${wdStatus==='rejected'?'selected':''}>Rejected</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>User</th><th>Amount</th><th>Wallet</th><th>Status</th><th>Requested</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${d.withdrawals.map((w) => `
+              <tr>
+                <td class="mono">${w.id}</td>
+                <td><b>@${esc(w.username || w.telegram_id)}</b><div class="mono" style="font-size:10.5px;color:var(--muted)">${esc(w.telegram_id)}</div></td>
+                <td class="mono"><b>${Number(w.amount_gram).toFixed(4)} TON</b><div style="font-size:10.5px;color:var(--gold)">${Number(w.amount_stbx||0).toFixed(1)} STBX</div></td>
+                <td class="mono" style="font-size:11px;max-width:170px;word-break:break-all">${esc(w.wallet_address)}</td>
+                <td><span class="badge ${w.status==='paid'?'b-green':w.status==='rejected'?'b-red':'b-amber'}">${esc(w.status)}</span></td>
+                <td style="color:var(--muted)">${fmtDate(w.requested_at)}</td>
+                <td>
+                  ${w.status === 'pending' ? `
+                    <div style="display:flex;gap:6px">
+                      <button class="btn btn-green btn-sm" onclick="openWdModal(${w.id},'paid')">Mark Paid</button>
+                      <button class="btn btn-red btn-sm" onclick="openWdModal(${w.id},'reject')">Reject</button>
+                    </div>` : `<span class="mono" style="font-size:10.5px;color:var(--muted)">${esc((w.tx_hash||'').slice(0,12))}</span>`}
+                </td>
+              </tr>
+            `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted)">No withdrawals yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openWdModal(id, action) {
+  openModal(action === 'paid' ? `Mark Withdrawal #${id} Paid` : `Reject & Refund #${id}`, `
+    <form onsubmit="submitWdAction(event,${id},'${action}')">
+      ${action === 'paid' ? `
+        <label class="field"><span>TX Hash (optional)</span><input id="wd-hash" placeholder="Paste TON transaction hash" /></label>
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px;cursor:pointer">
+          <input id="wd-proof" type="checkbox" checked style="width:auto" />
+          <span>Auto-post payout proof to Payout Channel</span>
+        </label>
+      ` : `<p style="color:var(--muted);font-size:12.5px;margin-bottom:12px">User's STBX balance will be refunded automatically.</p>`}
+      <label class="field"><span>Admin Note</span><input id="wd-note" placeholder="Optional note" /></label>
+      <button class="btn ${action==='paid'?'btn-green':'btn-red'}" style="width:100%" type="submit">${action==='paid'?'Confirm Paid':'Confirm Reject & Refund'}</button>
+    </form>
+  `);
+}
+
+async function submitWdAction(e, id, action) {
+  e.preventDefault();
+  try {
+    await api(`/withdrawals/${id}/action`, {
+      method: 'POST',
+      body: JSON.stringify({
+        action,
+        tx_hash: document.getElementById('wd-hash')?.value || '',
+        post_proof: Boolean(document.getElementById('wd-proof')?.checked),
+        admin_note: document.getElementById('wd-note')?.value || '',
+      }),
+    });
+    closeModal();
+    toast(action === 'paid' ? 'Withdrawal marked Paid!' : 'Rejected & refunded STBX!');
+    refreshTab();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+/* ---------- 4. DEPOSITS ---------- */
+async function renderDeposits(c) {
+  const d = await api('/deposits');
+  c.innerHTML = `
+    <div class="card">
+      <h3>On-Chain TON Deposits <button class="btn btn-primary btn-sm" onclick="openManualDeposit()">+ Manual Credit</button></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>TX Hash</th><th>User</th><th>Amount</th><th>Memo</th><th>Purpose</th><th>Date</th></tr></thead>
+          <tbody>
+            ${d.deposits.map((x) => `
+              <tr>
+                <td class="mono" style="font-size:11px">${esc(String(x.tx_hash).slice(0,18))}…</td>
+                <td><b>@${esc(x.username || x.telegram_id)}</b></td>
+                <td class="mono" style="color:var(--blue)"><b>${Number(x.amount_ton).toFixed(4)} TON</b></td>
+                <td class="mono">${esc(x.memo)}</td>
+                <td><span class="badge b-blue">${esc(x.purpose)}</span></td>
+                <td style="color:var(--muted)">${fmtDate(x.created_at)}</td>
+              </tr>
+            `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted)">No deposits recorded yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openManualDeposit() {
+  openModal('Manual Deposit Credit', `
+    <form onsubmit="submitManualDep(event)">
+      <label class="field"><span>Telegram ID</span><input id="md-tid" required placeholder="e.g. 6446123456" /></label>
+      <label class="field"><span>Amount (TON / GRAM)</span><input id="md-amt" type="number" step="0.001" required /></label>
+      <label class="field"><span>Purpose</span><select id="md-purp"><option value="deposit">deposit</option><option value="verify">verify</option><option value="plan">plan</option></select></label>
+      <label class="field"><span>Memo</span><input id="md-memo" placeholder="MANUAL_CREDIT" /></label>
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px"><input id="md-ver" type="checkbox" style="width:auto" /><span>Also mark user as Verified</span></label>
+      <button class="btn btn-primary" style="width:100%" type="submit">Credit Deposit</button>
+    </form>
+  `);
+}
+
+async function submitManualDep(e) {
+  e.preventDefault();
+  try {
+    await api('/deposits/manual', {
+      method: 'POST',
+      body: JSON.stringify({
+        telegram_id: document.getElementById('md-tid').value.trim(),
+        amount_ton: Number(document.getElementById('md-amt').value),
+        purpose: document.getElementById('md-purp').value,
+        memo: document.getElementById('md-memo').value.trim(),
+        verify_user: document.getElementById('md-ver').checked,
+      }),
+    });
+    closeModal();
+    toast('Deposit credited!');
+    refreshTab();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+/* ---------- 5. TASKS ---------- */
+async function renderTasks(c) {
+  const d = await api('/tasks');
+  window._tasks = d.tasks;
+  c.innerHTML = `
+    <div class="card">
+      <h3>Tasks Manager <button class="btn btn-primary btn-sm" onclick="openTaskModal()">+ New Task</button></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Title</th><th>Category</th><th>Reward</th><th>Claims</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${d.tasks.map((t) => `
+              <tr>
+                <td><b>${esc(t.title)}</b><div style="font-size:11px;color:var(--muted)">${esc(t.subtitle)}</div></td>
+                <td><span class="badge b-blue">${esc(t.category)}</span></td>
+                <td class="mono" style="color:var(--gold)">+${Number(t.reward_stbx)} STBX</td>
+                <td class="mono">${t.claim_count}</td>
+                <td>${t.is_active ? '<span class="badge b-green">Active</span>' : '<span class="badge b-gray">Hidden</span>'}</td>
+                <td>
+                  <div style="display:flex;gap:6px">
+                    <button class="btn btn-ghost btn-sm" onclick="openTaskModal('${esc(t.id)}')">Edit</button>
+                    <button class="btn btn-red btn-sm" onclick="deleteTask('${esc(t.id)}')">Delete</button>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openTaskModal(id = '') {
+  const t = (window._tasks || []).find((x) => x.id === id) || {};
+  openModal(id ? `Edit Task: ${id}` : 'Create New Task', `
+    <form onsubmit="saveTask(event,'${esc(id)}')">
+      <label class="field"><span>Title</span><input id="tk-title" required value="${esc(t.title || '')}" /></label>
+      <label class="field"><span>Subtitle</span><input id="tk-sub" value="${esc(t.subtitle || '')}" /></label>
+      <div class="row">
+        <label class="field"><span>Category</span>
+          <select id="tk-cat">
+            ${['featured','quick','quest'].map((x) => `<option value="${x}" ${t.category===x?'selected':''}>${x}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field"><span>Reward (STBX)</span><input id="tk-rew" type="number" step="0.05" value="${t.reward_stbx ?? 1}" required /></label>
+      </div>
+      <div class="row">
+        <label class="field"><span>URL (for links)</span><input id="tk-url" value="${esc(t.url || '')}" placeholder="https://t.me/..." /></label>
+        <label class="field"><span>Icon</span><input id="tk-icon" value="${esc(t.icon || 'gift')}" /></label>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
+        <input id="tk-act" type="checkbox" ${t.is_active!==false?'checked':''} style="width:auto" />
+        <span>Active (visible in Mini App)</span>
+      </label>
+      <button class="btn btn-primary" style="width:100%" type="submit">Save Task</button>
+    </form>
+  `);
+}
+
+async function saveTask(e, id) {
+  e.preventDefault();
+  const body = {
+    title: document.getElementById('tk-title').value.trim(),
+    subtitle: document.getElementById('tk-sub').value.trim(),
+    category: document.getElementById('tk-cat').value,
+    reward_stbx: Number(document.getElementById('tk-rew').value),
+    url: document.getElementById('tk-url').value.trim(),
+    icon: document.getElementById('tk-icon').value.trim(),
+    is_active: document.getElementById('tk-act').checked,
+  };
+  try {
+    await api(id ? `/tasks/${encodeURIComponent(id)}` : '/tasks', { method: id ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+    closeModal(); toast('Task saved!'); refreshTab();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+async function deleteTask(id) {
+  if (!confirm(`Delete task "${id}"?`)) return;
+  try { await api(`/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Task deleted'); refreshTab(); }
+  catch (err) { toast(err.message, 'err'); }
+}
+
+/* ---------- 6. PLANS ---------- */
+async function renderPlans(c) {
+  const [pRes, upRes] = await Promise.all([api('/plans'), api('/user-plans')]);
+  window._plans = pRes.plans;
+  c.innerHTML = `
+    <div class="card" style="margin-bottom:14px">
+      <h3>STBX Earning Plans <button class="btn btn-primary btn-sm" onclick="openPlanModal()">+ New Plan</button></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Plan</th><th>Price</th><th>Daily STBX</th><th>Validity</th><th>Sold / Active</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${pRes.plans.map((p) => `
+              <tr>
+                <td><b>${esc(p.name)}</b><div class="mono" style="font-size:10.5px;color:var(--muted)">${esc(p.key)}</div></td>
+                <td class="mono">${p.price_gram} GRAM</td>
+                <td class="mono" style="color:var(--gold)">+${p.daily_stbx} STBX</td>
+                <td class="mono">${p.validity_days}d</td>
+                <td class="mono">${p.sold_total} / ${p.active_now}</td>
+                <td>${p.coming_soon?'<span class="badge b-amber">Coming Soon</span>':p.is_active?'<span class="badge b-green">Live</span>':'<span class="badge b-gray">Hidden</span>'}</td>
+                <td>
+                  <div style="display:flex;gap:6px">
+                    <button class="btn btn-ghost btn-sm" onclick="openPlanModal('${esc(p.key)}')">Edit</button>
+                    <button class="btn btn-red btn-sm" onclick="deletePlan('${esc(p.key)}')">Delete</button>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Purchased User Plans</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>User</th><th>Plan</th><th>Claims</th><th>Expires</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>
+            ${upRes.user_plans.map((up) => `
+              <tr>
+                <td><b>@${esc(up.username || up.telegram_id)}</b></td>
+                <td class="mono">${esc(up.plan_key)}</td>
+                <td class="mono">${up.claims_done}/${up.validity_days}</td>
+                <td style="color:var(--muted)">${fmtDate(up.expires_at)}</td>
+                <td><span class="badge ${up.status==='active'?'b-green':'b-gray'}">${esc(up.status)}</span></td>
+                <td>${up.status==='active'?`<button class="btn btn-red btn-sm" onclick="expireUserPlan(${up.id})">Expire</button>`:'—'}</td>
+              </tr>
+            `).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--muted)">No user plans purchased yet</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openPlanModal(key = '') {
+  const p = (window._plans || []).find((x) => x.key === key) || {};
+  openModal(key ? `Edit Plan: ${p.name}` : 'Create STBX Plan', `
+    <form onsubmit="savePlan(event,'${esc(key)}')">
+      <div class="row">
+        <label class="field"><span>Plan Name</span><input id="pl-name" required value="${esc(p.name || '')}" /></label>
+        <label class="field"><span>Badge</span><input id="pl-badge" value="${esc(p.badge || 'NEW')}" /></label>
+      </div>
+      <div class="row">
+        <label class="field"><span>Price (GRAM)</span><input id="pl-price" type="number" step="0.1" value="${p.price_gram ?? 1}" required /></label>
+        <label class="field"><span>Daily STBX</span><input id="pl-daily" type="number" step="1" value="${p.daily_stbx ?? 25}" required /></label>
+        <label class="field"><span>Validity (Days)</span><input id="pl-days" type="number" value="${p.validity_days ?? 5}" required /></label>
+      </div>
+      <label class="field"><span>Image URL</span><input id="pl-img" value="${esc(p.image || '/plans/starter.jpg')}" /></label>
+      <div class="row">
+        <label style="display:flex;align-items:center;gap:8px"><input id="pl-soon" type="checkbox" ${p.coming_soon?'checked':''} style="width:auto" /><span>Coming Soon</span></label>
+        <label style="display:flex;align-items:center;gap:8px"><input id="pl-act" type="checkbox" ${p.is_active!==false?'checked':''} style="width:auto" /><span>Active</span></label>
+      </div>
+      <button class="btn btn-primary" style="width:100%;margin-top:12px" type="submit">Save Plan</button>
+    </form>
+  `);
+}
+
+async function savePlan(e, key) {
+  e.preventDefault();
+  const body = {
+    name: document.getElementById('pl-name').value.trim(),
+    badge: document.getElementById('pl-badge').value.trim(),
+    price_gram: Number(document.getElementById('pl-price').value),
+    daily_stbx: Number(document.getElementById('pl-daily').value),
+    validity_days: Number(document.getElementById('pl-days').value),
+    image: document.getElementById('pl-img').value.trim(),
+    coming_soon: document.getElementById('pl-soon').checked,
+    is_active: document.getElementById('pl-act').checked,
+  };
+  try {
+    await api(key ? `/plans/${encodeURIComponent(key)}` : '/plans', { method: key ? 'PATCH' : 'POST', body: JSON.stringify(body) });
+    closeModal(); toast('Plan saved live!'); refreshTab();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+async function deletePlan(key) {
+  if (!confirm(`Delete plan "${key}"?`)) return;
+  try { await api(`/plans/${encodeURIComponent(key)}`, { method: 'DELETE' }); toast('Plan deleted'); refreshTab(); }
+  catch (err) { toast(err.message, 'err'); }
+}
+
+async function expireUserPlan(id) {
+  try { await api(`/user-plans/${id}/expire`, { method: 'POST' }); toast('Plan expired'); refreshTab(); }
+  catch (err) { toast(err.message, 'err'); }
+}
+
+/* ---------- 7. GAMES ---------- */
+async function renderGames(c) {
+  const d = await api('/games');
+  c.innerHTML = `
+    <div class="grid g-2">
+      ${d.games.map((g) => `
+        <form class="card" onsubmit="saveGame(event,'${esc(g.key)}')">
+          <h3>${esc(g.name)} <span class="badge ${g.locked?'b-amber':'b-green'}">${g.locked?'Locked':'Live'}</span></h3>
+          <p style="color:var(--muted);font-size:11.5px;margin-bottom:12px">Today: <b>${g.runs_today} runs</b> · <b>${Number(g.stbx_today).toFixed(2)} STBX</b> paid</p>
+          <label class="field"><span>Name</span><input name="name" value="${esc(g.name)}" /></label>
+          <label class="field"><span>Description</span><input name="description" value="${esc(g.description)}" /></label>
+          <div class="row">
+            <label class="field"><span>Max Runs/Day</span><input name="max_runs" type="number" value="${g.max_runs}" /></label>
+            <label class="field"><span>Max STBX/Run</span><input name="max_reward_stbx" type="number" step="0.05" value="${g.max_reward_stbx}" /></label>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px"><input name="locked" type="checkbox" ${g.locked?'checked':''} style="width:auto" /><span>Locked (Coming Soon)</span></label>
+          <button class="btn btn-primary btn-sm" type="submit">Save Game Settings</button>
+        </form>
+      `).join('')}
+    </div>
+  `;
+}
+
+async function saveGame(e, key) {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api(`/games/${encodeURIComponent(key)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: f.name.value,
+        description: f.description.value,
+        max_runs: Number(f.max_runs.value),
+        max_reward_stbx: Number(f.max_reward_stbx.value),
+        locked: f.locked.checked,
+      }),
+    });
+    toast(`${key} updated!`); refreshTab();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+/* ---------- 8. CHANNELS & CHECK-IN ---------- */
+async function renderChannels(c) {
+  const [chRes, ckRes] = await Promise.all([api('/channels'), api('/checkin')]);
+  c.innerHTML = `
+    <div class="grid g-2">
+      <div class="card">
+        <h3>Forced Join Channels <button class="btn btn-primary btn-sm" onclick="openChannelModal()">+ Add Channel</button></h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Channel</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${chRes.channels.map((ch) => `
+                <tr>
+                  <td><b>${esc(ch.title)}</b><div class="mono" style="font-size:11px;color:var(--blue)">@${esc(ch.username)}</div></td>
+                  <td>${ch.is_active?'<span class="badge b-green">Required</span>':'<span class="badge b-gray">Off</span>'}</td>
+                  <td>
+                    <button class="btn btn-ghost btn-sm" onclick="toggleChannel('${esc(ch.id)}',${!ch.is_active})">${ch.is_active?'Disable':'Enable'}</button>
+                    <button class="btn btn-red btn-sm" onclick="deleteChannel('${esc(ch.id)}')">✕</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <form class="card" onsubmit="saveCheckin(event)">
+        <h3>7-Day Check-In Rewards (STBX)</h3>
+        <div class="grid g-3" style="grid-template-columns:repeat(auto-fill,minmax(95px,1fr));margin-bottom:14px">
+          ${ckRes.days.map((d) => `
+            <label class="field"><span>Day ${d.day}</span><input data-day="${d.day}" type="number" step="0.1" value="${d.reward}" /></label>
+          `).join('')}
+        </div>
+        <button class="btn btn-primary btn-sm" type="submit">Save Check-In Rewards</button>
+      </form>
+    </div>
+  `;
+}
+
+function openChannelModal() {
+  openModal('Add Required Channel', `
+    <form onsubmit="addChannel(event)">
+      <label class="field"><span>Channel Title</span><input id="ch-title" required placeholder="e.g. STARBX Official" /></label>
+      <label class="field"><span>Username (without @)</span><input id="ch-user" required placeholder="starbxearn" /></label>
+      <label class="field"><span>Invite URL</span><input id="ch-url" placeholder="https://t.me/starbxearn" /></label>
+      <button class="btn btn-primary" style="width:100%" type="submit">Add Channel</button>
+    </form>
+  `);
+}
+
+async function addChannel(e) {
+  e.preventDefault();
+  const username = document.getElementById('ch-user').value.replace(/^@/, '').trim();
+  try {
+    await api('/channels', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: document.getElementById('ch-title').value.trim(),
+        username,
+        url: document.getElementById('ch-url').value.trim() || `https://t.me/${username}`,
+      }),
+    });
+    closeModal(); toast('Channel added!'); refreshTab();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+async function toggleChannel(id, is_active) {
+  try { await api(`/channels/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ is_active }) }); toast('Channel updated'); refreshTab(); }
+  catch (err) { toast(err.message, 'err'); }
+}
+
+async function deleteChannel(id) {
+  if (!confirm('Remove this channel from forced join?')) return;
+  try { await api(`/channels/${encodeURIComponent(id)}`, { method: 'DELETE' }); toast('Channel removed'); refreshTab(); }
+  catch (err) { toast(err.message, 'err'); }
+}
+
+async function saveCheckin(e) {
+  e.preventDefault();
+  const days = Array.from(e.target.querySelectorAll('input[data-day]')).map((el) => ({
+    day: Number(el.dataset.day),
+    reward: Number(el.value),
+  }));
+  try { await api('/checkin', { method: 'PUT', body: JSON.stringify({ days }) }); toast('Check-in rewards updated!'); }
+  catch (err) { toast(err.message, 'err'); }
+}
+
+/* ---------- 9. BROADCAST ---------- */
+async function renderBroadcast(c) {
+  const d = await api('/broadcasts');
+  c.innerHTML = `
+    <div class="grid g-2">
+      <form class="card" onsubmit="sendBroadcast(event)">
+        <h3>Send Telegram Broadcast</h3>
+        <label class="field"><span>Audience</span>
+          <select id="bc-aud">
+            <option value="all">All Active Users</option>
+            <option value="verified">Verified Users Only</option>
+            <option value="unverified">Unverified Users Only</option>
+          </select>
+        </label>
+        <label class="field"><span>Message (HTML supported)</span><textarea id="bc-msg" required placeholder="🚀 Big update on STARBX EARN!"></textarea></label>
+        <label class="field"><span>Mini App Button Label (optional)</span><input id="bc-btn" placeholder="🚀 Open STARBX EARN" /></label>
+        <button class="btn btn-gold" type="submit" style="width:100%">Send Broadcast Now</button>
+      </form>
+      <div class="card">
+        <h3>Recent Broadcasts</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Audience</th><th>Progress</th><th>Status</th><th>Sent At</th></tr></thead>
+            <tbody>
+              ${d.broadcasts.map((b) => `
+                <tr>
+                  <td><span class="badge b-blue">${esc(b.audience)}</span></td>
+                  <td class="mono">${b.sent_count}/${b.total_target} (${b.failed_count} fail)</td>
+                  <td><span class="badge ${b.status==='done'?'b-green':'b-amber'}">${esc(b.status)}</span></td>
+                  <td style="color:var(--muted)">${fmtDate(b.created_at)}</td>
+                </tr>
+              `).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted)">No broadcasts yet</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function sendBroadcast(e) {
+  e.preventDefault();
+  if (!confirm('Send this broadcast to real Telegram users?')) return;
+  try {
+    const r = await api('/broadcast', {
+      method: 'POST',
+      body: JSON.stringify({
+        audience: document.getElementById('bc-aud').value,
+        message: document.getElementById('bc-msg').value,
+        button_text: document.getElementById('bc-btn').value.trim(),
+      }),
+    });
+    toast(`Broadcast started for ${r.total_target} users!`);
+    refreshTab();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+/* ---------- 10. SETTINGS ---------- */
+async function renderSettings(c) {
+  const d = await api('/settings');
+  const s = d.settings || {};
+  const fields = [
+    ['app_name', 'App Name'],
+    ['official_wallet', 'Official Deposit TON Wallet'],
+    ['cs_support_handle', 'CS Support Handle'],
+    ['cs_support_url', 'CS Support URL'],
+    ['stbx_usd_price', 'STBX Price (USD)'],
+    ['ton_usd_price', 'TON Price (USD)'],
+    ['verify_ton_amount', 'Verification Fee (TON)'],
+    ['min_withdraw_stbx', 'Minimum Withdraw (STBX)'],
+    ['referral_bonus_stbx', 'Referral Bonus (STBX)'],
+    ['ads_1_max', 'Watch & Earn #1 Max/Day'],
+    ['ads_1_reward', 'Watch & Earn #1 Reward (STBX)'],
+    ['ads_2_max', 'Watch & Earn #2 Max/Day'],
+    ['ads_2_reward', 'Watch & Earn #2 Reward (STBX)'],
+    ['max_total_games_per_day', 'Max Total Games/Day'],
+    ['game_cooldown_seconds', 'Game Claim Cooldown (sec)'],
+    ['payout_channel_username', 'Payout Proof Channel (no @)'],
+    ['announcement_banner', 'Announcement Banner Text (blank = hidden)'],
+    ['maintenance_mode', 'Maintenance Mode (true / false)'],
+    ['maintenance_message', 'Maintenance Message'],
+  ];
+  c.innerHTML = `
+    <form class="card" onsubmit="saveSettings(event)">
+      <h3>Global Dynamic Economy & App Settings</h3>
+      <div class="grid g-2">
+        ${fields.map(([k, label]) => `
+          <label class="field"><span>${esc(label)}</span><input name="${k}" value="${esc(s[k] ?? '')}" /></label>
+        `).join('')}
+      </div>
+      <button class="btn btn-primary" type="submit" style="margin-top:8px">Save All Settings Live</button>
+    </form>
+  `;
+}
+
+async function saveSettings(e) {
+  e.preventDefault();
+  const settings = {};
+  new FormData(e.target).forEach((v, k) => { settings[k] = v; });
+  try {
+    await api('/settings', { method: 'PUT', body: JSON.stringify({ settings }) });
+    toast('All settings saved & live in Mini App!');
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+// Auto-restore session
+if (token) {
+  api('/me').then(() => showApp()).catch(() => logout());
+}
+</script>
+</body>
+</html>
