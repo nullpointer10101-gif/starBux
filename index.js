@@ -278,6 +278,36 @@ app.use('/api/*', (req, res, next) => {
   next();
 });
 
+const REQUIRED_CHANNELS = [
+  { id: 'main', username: 'starbxearn', title: 'STARBX EARN Official', url: 'https://t.me/starbxearn' },
+  { id: 'payouts', username: 'starbxpayouts', title: 'STARBX Payout Proofs', url: 'https://t.me/starbxpayouts' },
+];
+
+async function checkRequiredChannels(telegramId) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) {
+    return { all_joined: true, missing_channels: [] };
+  }
+  const activeStatuses = new Set(['creator', 'administrator', 'member', 'restricted']);
+  const checks = await Promise.all(
+    REQUIRED_CHANNELS.map(async (ch) => {
+      try {
+        const url = `https://api.telegram.org/bot${token}/getChatMember?chat_id=@${ch.username}&user_id=${encodeURIComponent(telegramId)}`;
+        const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+        const json = await r.json();
+        const status = json?.result?.status || '';
+        const joined = Boolean(json?.ok && activeStatuses.has(status));
+        return { ch, joined, status };
+      } catch (err) {
+        console.warn(`[ChannelGate] Failed checking @${ch.username}:`, err.message);
+        return { ch, joined: false, status: 'error' };
+      }
+    })
+  );
+  const missing = checks.filter((x) => !x.joined).map((x) => x.ch);
+  return { all_joined: missing.length === 0, missing_channels: missing };
+}
+
 // STRICT Telegram-only auth gate for ALL user endpoints
 app.post('/api/bootstrap', requireTelegramUser, async (req, res) => {
   const client = await pool.connect();
@@ -285,7 +315,11 @@ app.post('/api/bootstrap', requireTelegramUser, async (req, res) => {
     await client.query('BEGIN');
     await ensureUser(client, req.tgUser, req.startParam || req.body?.start_param || '');
     await client.query('COMMIT');
-    const payload = await buildBootstrapPayload(req.tgUser.telegram_id);
+    const [payload, gate] = await Promise.all([
+      buildBootstrapPayload(req.tgUser.telegram_id),
+      checkRequiredChannels(req.tgUser.telegram_id),
+    ]);
+    payload.channel_gate = gate;
     res.json(payload);
   } catch (err) {
     await client.query('ROLLBACK');
@@ -293,6 +327,16 @@ app.post('/api/bootstrap', requireTelegramUser, async (req, res) => {
     res.status(500).json({ error: 'Failed to load profile' });
   } finally {
     client.release();
+  }
+});
+
+app.post('/api/check-channels', requireTelegramUser, async (req, res) => {
+  try {
+    const gate = await checkRequiredChannels(req.tgUser.telegram_id);
+    res.json({ ok: gate.all_joined, ...gate });
+  } catch (err) {
+    console.error('[CheckChannels] error:', err.message);
+    res.status(500).json({ ok: false, all_joined: false, missing_channels: REQUIRED_CHANNELS, message: 'Could not verify right now. Try again.' });
   }
 });
 

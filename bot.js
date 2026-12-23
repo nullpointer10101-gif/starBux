@@ -60,13 +60,19 @@ function startBot(webAppUrlOverride) {
 
     await bot.sendMessage(
       chatId,
-      `⭐ <b>WELCOME TO STARBOX</b>\n\n` +
+      `⭐ <b>WELCOME TO STARBX EARN</b>\n\n` +
       `Earn <b>STBX</b> & real <b>GRAM (TON)</b> through daily check-ins, rewarded ads, partner tasks & 3 live 60fps arcade games!\n\n` +
-      `🎁 Tap below to open <b>STARBOX</b> right now:`,
+      `🎁 Join both channels & tap below to start:`,
       {
         parse_mode: 'HTML',
         reply_markup: {
-          inline_keyboard: [[{ text: '🚀 OPEN STARBOX', web_app: { url: appLink } }]],
+          inline_keyboard: [
+            [
+              { text: '📢 Main Channel', url: 'https://t.me/starbxearn' },
+              { text: '💸 Payout Proofs', url: 'https://t.me/starbxpayouts' },
+            ],
+            [{ text: '🚀 OPEN STARBX EARN', web_app: { url: appLink } }],
+          ],
         },
       }
     ).catch(() => {});
