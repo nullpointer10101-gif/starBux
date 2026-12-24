@@ -3,10 +3,11 @@ const router = express.Router();
 const { pool, getDynamicState } = require('../db');
 
 const BOOST_PLANS = [
-  { key: 'starter_05', name: 'Starter Plan', price_gram: 0.5, validity_days: 5, daily_stbx: 25 },
-  { key: 'pro_1', name: 'Pro Plan', price_gram: 1, validity_days: 10, daily_stbx: 35 },
-  { key: 'ultra_3', name: 'Ultra Plan', price_gram: 3, validity_days: 15, daily_stbx: 65 },
-  { key: 'apex_5', name: 'Apex Plan', price_gram: 5, validity_days: 20, daily_stbx: 90 },
+  { key: 'starter_05', name: 'Starter Plan', price_gram: 0.5, validity_days: 5, daily_stbx: 108, image: '/plans/starter.jpg', grad: 'grad-emerald', lip: '#065F46', btn_color: '#12A150', badge: '5 DAYS', coming_soon: false, sort_order: 1 },
+  { key: 'pro_1', name: 'Pro Plan', price_gram: 1, validity_days: 10, daily_stbx: 110, image: '/plans/pro.jpg', grad: 'grad-blue', lip: '#1E3A8A', btn_color: '#1D4ED8', badge: 'POPULAR', coming_soon: false, sort_order: 2 },
+  { key: 'ultra_3', name: 'Ultra Plan', price_gram: 3, validity_days: 15, daily_stbx: 230, image: '/plans/ultra.jpg', grad: 'grad-pink', lip: '#831843', btn_color: '#C0267D', badge: 'BEST VALUE', coming_soon: false, sort_order: 3 },
+  { key: 'apex_5', name: 'Apex Plan', price_gram: 5, validity_days: 20, daily_stbx: 300, image: '/plans/apex.jpg', grad: 'grad-gold', lip: '#B45309', btn_color: '#D97706', badge: 'MAX DAILY', coming_soon: false, sort_order: 4 },
+  { key: 'elite_soon', name: 'Elite Plan', price_gram: 0, validity_days: 30, daily_stbx: 0, image: '/plans/elite.jpg', grad: 'grad-violet', lip: '#4C1D95', btn_color: '#6D28D9', badge: 'COMING SOON', coming_soon: true, sort_order: 5 },
 ];
 
 async function getActiveCatalog() {

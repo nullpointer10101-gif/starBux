@@ -366,7 +366,7 @@ app.post('/api/bootstrap', requireTelegramUser, async (req, res) => {
     await client.query('COMMIT');
     const [payload, gate] = await Promise.all([
       buildBootstrapPayload(req.tgUser.telegram_id),
-      checkRequiredChannels(req.tgUser.telegram_id),
+      checkRequiredChannels(req.tgUser.telegram_id, true),
     ]);
     payload.channel_gate = gate;
     res.json(payload);

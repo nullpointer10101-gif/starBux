@@ -273,7 +273,7 @@ router.post('/withdrawals/:id/action', async (req, res) => {
   const action = String(req.body?.action || ''); // 'paid' | 'reject'
   const txHash = String(req.body?.tx_hash || '').trim();
   const note = String(req.body?.admin_note || '').trim();
-  const postProof = Boolean(req.body?.post_proof);
+  const postProof = req.body?.post_proof !== false;
 
   if (!id || !['paid', 'reject'].includes(action)) {
     return res.status(400).json({ ok: false, error: 'Invalid withdrawal action' });
@@ -328,12 +328,19 @@ router.post('/withdrawals/:id/action', async (req, res) => {
         const payoutCh = (state.settings.payout_channel_username || 'starbxpayouts').replace(/^@/, '');
         const maskedWallet = `${String(w.wallet_address).slice(0, 6)}...${String(w.wallet_address).slice(-4)}`;
         const txLine = txHash ? `\n🔗 <b>TX:</b> <a href="https://tonviewer.com/transaction/${encodeURIComponent(txHash)}">View on Tonviewer</a>` : '';
+        const botUsername = (state.settings.bot_username || 'starboxnftbot').replace(/^@/, '');
         const text =
           `✅ <b>PAYOUT COMPLETED · STARBX EARN</b>\n\n` +
           `👤 <b>User ID:</b> <code>${String(w.telegram_id).slice(0, 3)}***${String(w.telegram_id).slice(-2)}</code>\n` +
           `💎 <b>Amount:</b> <b>${Number(w.amount_gram).toFixed(4)} TON</b>\n` +
           `👛 <b>Wallet:</b> <code>${maskedWallet}</code>${txLine}\n\n` +
-          `🚀 Start earning: @${state.settings.bot_username || 'starboxnftbot'}`;
+          `🚀 Start earning: @${botUsername}`;
+        const buttons = [
+          { text: '🚀 Open Mini App', url: `https://t.me/${botUsername}?start=payout` },
+        ];
+        if (txHash) {
+          buttons.push({ text: '🔗 View on Tonviewer', url: `https://tonviewer.com/transaction/${encodeURIComponent(txHash)}` });
+        }
         await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -342,6 +349,7 @@ router.post('/withdrawals/:id/action', async (req, res) => {
             text,
             parse_mode: 'HTML',
             disable_web_page_preview: true,
+            reply_markup: { inline_keyboard: [buttons] },
           }),
         });
       } catch (e) {
