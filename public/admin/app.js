@@ -2,7 +2,7 @@
 // Split from index.html. Covers every /api/admin/* endpoint.
 
 const TOKEN_KEY = 'starbox_admin_token';
-let token = '';
+let token = localStorage.getItem(TOKEN_KEY) || '';
 let currentTab = 'overview';
 let loadingCount = 0;
 
@@ -518,35 +518,67 @@ function adjustBalance(tid) {
     </form>`);
 }
 
+function copyText(text) {
+  const val = String(text || '');
+  if (!val) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(val).then(() => toast('Copied!')).catch(() => fallbackCopy(val));
+  } else {
+    fallbackCopy(val);
+  }
+}
+function fallbackCopy(val) {
+  const ta = document.createElement('textarea');
+  ta.value = val;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); toast('Copied!'); } catch { toast('Copy failed', 'err'); }
+  ta.remove();
+}
+
 // ---------------- Withdrawals ----------------
 async function renderWithdrawals() {
   const status = (document.getElementById('wd-status') ? document.getElementById('wd-status').value : 'all') || 'all';
   const d = await api('/api/admin/withdrawals?status=' + encodeURIComponent(status));
   let html = '<div class="toolbar"><label class="field grow"><span>Status filter</span><select id="wd-status" onchange="refreshTab(\'withdrawals\')"><option value="all"' + (status === 'all' ? ' selected' : '') + '>All</option><option value="pending"' + (status === 'pending' ? ' selected' : '') + '>Pending</option><option value="paid"' + (status === 'paid' ? ' selected' : '') + '>Paid</option><option value="rejected"' + (status === 'rejected' ? ' selected' : '') + '>Rejected</option></select></label><button class="btn btn-ghost" onclick="refreshTab(\'withdrawals\')">Reload</button></div>';
   if (d.withdrawals && d.withdrawals.length) {
-    const rows = d.withdrawals.map((w) => [
-      w.id,
-      w.telegram_id,
-      w.username || '—',
-      w.amount_gram,
-      w.amount_stbx || 0,
-      badge(w.status),
-      (w.tx_hash || '—').slice(0, 12),
-      w.admin_note || '—',
-      w.status === 'pending'
-        ? { __html: '<button class="btn btn-sm btn-green" onclick="payWithdrawal(' + w.id + ')">Pay</button><button class="btn btn-sm btn-red" onclick="rejectWithdrawal(' + w.id + ')">Reject</button>' }
-        : '—'
-    ]);
-    html += '<div class="card"><h3>Withdrawals <span class="hint">(total ' + d.withdrawals.length + ')</span></h3>' + tableHtml(['ID', 'Telegram ID', 'Username', 'Amount GRAM', 'Amount STBX', 'Status', 'TX Hash', 'Note', 'Actions'], rows) + '</div>';
+    const rows = d.withdrawals.map((w) => {
+      const walletStr = String(w.wallet_address || '');
+      const shortWallet = walletStr ? walletStr.slice(0, 6) + '...' + walletStr.slice(-4) : '—';
+      const walletCell = walletStr
+        ? { __html: '<span class="mono">' + esc(shortWallet) + '</span> <button type="button" class="btn btn-sm btn-ghost" onclick="copyText(\'' + esc(walletStr) + '\')">Copy</button>' }
+        : '—';
+      return [
+        w.id,
+        w.telegram_id,
+        w.username || '—',
+        w.amount_gram,
+        w.amount_stbx || 0,
+        walletCell,
+        badge(w.status),
+        (w.tx_hash || '—').slice(0, 12),
+        w.admin_note || '—',
+        w.status === 'pending'
+          ? { __html: '<button class="btn btn-sm btn-green" onclick="payWithdrawal(' + w.id + ',\'' + esc(walletStr) + '\',\'' + esc(w.amount_gram) + '\')">Pay</button><button class="btn btn-sm btn-red" onclick="rejectWithdrawal(' + w.id + ')">Reject</button>' }
+          : '—'
+      ];
+    });
+    html += '<div class="card"><h3>Withdrawals <span class="hint">(total ' + d.withdrawals.length + ')</span></h3>' + tableHtml(['ID', 'Telegram ID', 'Username', 'Amount GRAM', 'Amount STBX', 'Wallet', 'Status', 'TX Hash', 'Note', 'Actions'], rows) + '</div>';
   } else {
     html += '<div class="empty">No withdrawals found.</div>';
   }
   return html;
 }
-function payWithdrawal(id) {
+function payWithdrawal(id, wallet = '', amountGram = '') {
+  const walletBlock = wallet
+    ? `<div class="field"><span>User Wallet (${esc(amountGram)} TON)</span><div style="display:flex;gap:8px;align-items:center;"><input type="text" readonly value="${esc(wallet)}" style="flex:1;" /><button type="button" class="btn btn-ghost" onclick="copyText('${esc(wallet)}')">Copy</button></div></div>`
+    : '';
   openModal('Pay Withdrawal #' + esc(id), `
     <form data-endpoint="/api/admin/withdrawals/${id}/action" data-method="POST" data-fields="action:str,tx_hash:str,admin_note:str,post_proof:bool">
       <input type="hidden" name="action" value="paid" />
+      ${walletBlock}
       <label class="field"><span>TX Hash</span><input type="text" name="tx_hash" /></label>
       <label class="field"><span>Admin Note</span><input type="text" name="admin_note" /></label>
       <label class="field"><span>Post payout proof to @starboxpayouts</span><input type="checkbox" name="post_proof" value="1" /></label>
@@ -1111,5 +1143,11 @@ document.addEventListener('DOMContentLoaded', () => {
     toggleSidebar(false);
   });
 
+  if (token) {
+    const ls = document.getElementById('login-screen');
+    const app = document.getElementById('app-shell');
+    if (ls) ls.classList.add('hidden');
+    if (app) app.classList.remove('hidden');
+  }
   showTab('overview');
 });
