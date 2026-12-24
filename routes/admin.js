@@ -238,6 +238,33 @@ router.post('/users/:tid/adjust-balance', async (req, res) => {
       [tid, `Admin: ${note}`, deltaStbx, deltaGram]
     );
     await client.query('COMMIT');
+
+    // Notify the user directly via Telegram Bot with their TX hash
+    if (action === 'paid' && process.env.TELEGRAM_BOT_TOKEN) {
+      try {
+        const txDetails = txHash
+          ? `\n🔗 <b>TX Hash:</b> <code>${txHash}</code>\n🌐 <a href="https://tonviewer.com/transaction/${encodeURIComponent(txHash)}">View on Tonviewer</a>`
+          : '';
+        const userMsg =
+          `✅ <b>Your Withdrawal Has Been Approved &amp; Paid!</b>\n\n` +
+          `💎 <b>Amount:</b> <b>${Number(w.amount_gram).toFixed(4)} TON</b>\n` +
+          `👛 <b>Wallet:</b> <code>${w.wallet_address}</code>` +
+          txDetails +
+          `\n\nThank you for playing <b>STARBX EARN</b>!`;
+        await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: w.telegram_id,
+            text: userMsg,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+          }),
+        });
+      } catch (e) {
+        console.warn('User payout DM failed:', e.message);
+      }
+    }
     res.json({ ok: true, user: upd.rows[0] });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -320,6 +347,33 @@ router.post('/withdrawals/:id/action', async (req, res) => {
     }
 
     await client.query('COMMIT');
+
+    // Notify the user directly via Telegram Bot with their TX hash
+    if (action === 'paid' && process.env.TELEGRAM_BOT_TOKEN) {
+      try {
+        const txDetails = txHash
+          ? `\n🔗 <b>TX Hash:</b> <code>${txHash}</code>\n🌐 <a href="https://tonviewer.com/transaction/${encodeURIComponent(txHash)}">View on Tonviewer</a>`
+          : '';
+        const userMsg =
+          `✅ <b>Your Withdrawal Has Been Approved &amp; Paid!</b>\n\n` +
+          `💎 <b>Amount:</b> <b>${Number(w.amount_gram).toFixed(4)} TON</b>\n` +
+          `👛 <b>Wallet:</b> <code>${w.wallet_address}</code>` +
+          txDetails +
+          `\n\nThank you for playing <b>STARBX EARN</b>!`;
+        await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: w.telegram_id,
+            text: userMsg,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+          }),
+        });
+      } catch (e) {
+        console.warn('User payout DM failed:', e.message);
+      }
+    }
 
     // Optional payout proof post to @starbxpayouts
     if (action === 'paid' && postProof && process.env.TELEGRAM_BOT_TOKEN) {
@@ -408,6 +462,33 @@ router.post('/deposits/manual', async (req, res) => {
       [tid, `Manual Deposit Credited (${memo})`, amountTon]
     );
     await client.query('COMMIT');
+
+    // Notify the user directly via Telegram Bot with their TX hash
+    if (action === 'paid' && process.env.TELEGRAM_BOT_TOKEN) {
+      try {
+        const txDetails = txHash
+          ? `\n🔗 <b>TX Hash:</b> <code>${txHash}</code>\n🌐 <a href="https://tonviewer.com/transaction/${encodeURIComponent(txHash)}">View on Tonviewer</a>`
+          : '';
+        const userMsg =
+          `✅ <b>Your Withdrawal Has Been Approved &amp; Paid!</b>\n\n` +
+          `💎 <b>Amount:</b> <b>${Number(w.amount_gram).toFixed(4)} TON</b>\n` +
+          `👛 <b>Wallet:</b> <code>${w.wallet_address}</code>` +
+          txDetails +
+          `\n\nThank you for playing <b>STARBX EARN</b>!`;
+        await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: w.telegram_id,
+            text: userMsg,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+          }),
+        });
+      } catch (e) {
+        console.warn('User payout DM failed:', e.message);
+      }
+    }
     res.json({ ok: true, tx_hash: txHash });
   } catch (err) {
     await client.query('ROLLBACK');

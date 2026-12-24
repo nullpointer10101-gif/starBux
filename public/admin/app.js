@@ -951,9 +951,48 @@ async function saveSettings() {
 }
 
 // ---------------- Broadcast ----------------
+const BROADCAST_TEMPLATES = [
+  {
+    label: '🔥 Play & Earn',
+    btn: '🎮 Play & Earn Now',
+    msg: '🔥 <b>STARBX EARN IS LIVE!</b>\n\n🎮 Play arcade games, complete quick quests & stack real <b>STBX → TON</b> rewards.\n\n⚡ Your daily runs are waiting — jump in now!',
+  },
+  {
+    label: '🎁 Daily Bonus',
+    btn: '🎁 Claim Daily STBX',
+    msg: '🎁 <b>FREE DAILY STBX WAITING!</b>\n\nTap in to claim your Daily Check-In streak + watch short ads for instant <b>STBX</b>.\n\n💎 1,000 STBX = 1 TON — don’t miss today!',
+  },
+  {
+    label: '🚀 Boost Plans',
+    btn: '🚀 View Boost Plans',
+    msg: '🚀 <b>SUPERCHARGE YOUR EARNINGS!</b>\n\nActivate a Boost Plan (0.5 · 1 · 3 · 5 GRAM) and earn automatic daily <b>STBX</b> payouts every 24h.\n\n💰 Faster rewards, zero grind!',
+  },
+  {
+    label: '💸 Payouts Live',
+    btn: '💸 Open STARBX EARN',
+    msg: '💸 <b>INSTANT TON PAYOUTS LIVE!</b>\n\nVerify your wallet once, hit <b>15 STBX</b>, and cash out straight to your TON wallet.\n\n✅ Play games. Earn real crypto.',
+  },
+];
+
+function applyBroadcastTemplate(idx) {
+  const tpl = BROADCAST_TEMPLATES[idx];
+  const form = document.getElementById('broadcast-form');
+  if (!tpl || !form) return;
+  const msgEl = form.querySelector('textarea[name="message"]');
+  const btnEl = form.querySelector('input[name="button_text"]');
+  if (msgEl) msgEl.value = tpl.msg;
+  if (btnEl) btnEl.value = tpl.btn;
+  toast('Template loaded: ' + tpl.label);
+}
+
 async function renderBroadcast() {
   const d = await api('/api/admin/broadcasts');
+  const tplBtns = BROADCAST_TEMPLATES.map(
+    (t, i) => `<button type="button" class="btn btn-ghost" style="font-size:12px;padding:6px 12px;" onclick="applyBroadcastTemplate(${i})">${esc(t.label)}</button>`
+  ).join('');
   let html = '<div class="card"><h3>New Broadcast</h3>' +
+    '<div style="margin-bottom:14px;"><div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#f0abfc;margin-bottom:8px;">⚡ Quick Hype Templates</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;">' + tplBtns + '</div></div>' +
     '<form id="broadcast-form" onsubmit="sendBroadcast(event)">' +
     '<label class="field"><span>Message *</span><textarea name="message" required></textarea></label>' +
     '<div class="form-grid">' +
