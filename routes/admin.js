@@ -431,14 +431,25 @@ router.get('/tasks', async (req, res) => {
 });
 
 router.post('/tasks', async (req, res) => {
-  const { id, title, subtitle, category, reward_stbx, url, icon, target, is_active } = req.body || {};
+  const { id, title, subtitle, category, reward_stbx, url, icon, target, max_clicks, is_active } = req.body || {};
   const taskId = String(id || `task_${Date.now()}`).trim().replace(/[^a-zA-Z0-9_-]/g, '_');
   if (!title || !category) return res.status(400).json({ ok: false, error: 'Title and category are required' });
   try {
     const r = await pool.query(
-      `INSERT INTO tasks (id, title, subtitle, category, reward_stbx, reward_gram, url, icon, target, is_active)
-       VALUES ($1,$2,$3,$4,$5,0,$6,$7,$8,$9) RETURNING *`,
-      [taskId, title.trim(), String(subtitle || ''), String(category), Number(reward_stbx || 0), String(url || ''), String(icon || 'gift'), Number(target || 1), is_active !== false]
+      `INSERT INTO tasks (id, title, subtitle, category, reward_stbx, reward_gram, url, icon, target, max_clicks, is_active)
+       VALUES ($1,$2,$3,$4,$5,0,$6,$7,$8,$9,$10) RETURNING *`,
+      [
+        taskId,
+        title.trim(),
+        String(subtitle || ''),
+        String(category),
+        Number(reward_stbx || 0),
+        String(url || ''),
+        String(icon || 'gift'),
+        Math.max(1, Number(target || 1)),
+        Math.max(0, Math.floor(Number(max_clicks || 0))),
+        is_active !== false,
+      ]
     );
     res.json({ ok: true, task: r.rows[0] });
   } catch (err) {
@@ -448,7 +459,7 @@ router.post('/tasks', async (req, res) => {
 
 router.patch('/tasks/:id', async (req, res) => {
   const taskId = String(req.params.id);
-  const { title, subtitle, category, reward_stbx, url, icon, target, is_active } = req.body || {};
+  const { title, subtitle, category, reward_stbx, url, icon, target, max_clicks, is_active } = req.body || {};
   const sets = [];
   const params = [taskId];
   if (typeof title === 'string') { params.push(title.trim()); sets.push(`title = $${params.length}`); }
@@ -457,7 +468,8 @@ router.patch('/tasks/:id', async (req, res) => {
   if (reward_stbx !== undefined) { params.push(Number(reward_stbx)); sets.push(`reward_stbx = $${params.length}`); }
   if (typeof url === 'string') { params.push(url); sets.push(`url = $${params.length}`); }
   if (typeof icon === 'string') { params.push(icon); sets.push(`icon = $${params.length}`); }
-  if (target !== undefined) { params.push(Number(target)); sets.push(`target = $${params.length}`); }
+  if (target !== undefined) { params.push(Math.max(1, Number(target))); sets.push(`target = $${params.length}`); }
+  if (max_clicks !== undefined) { params.push(Math.max(0, Math.floor(Number(max_clicks)))); sets.push(`max_clicks = $${params.length}`); }
   if (typeof is_active === 'boolean') { params.push(is_active); sets.push(`is_active = $${params.length}`); }
   if (!sets.length) return res.status(400).json({ ok: false, error: 'Nothing to update' });
   try {

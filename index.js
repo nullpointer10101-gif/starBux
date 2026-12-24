@@ -134,8 +134,22 @@ async function buildBootstrapPayload(telegramId) {
   const lastGameDate = u.last_game_date ? new Date(u.last_game_date).toISOString().slice(0, 10) : null;
   const arcadeRunsToday = lastGameDate === today ? Number(u.arcade_runs_today || 0) : 0;
 
-  const [tasksRes, claimsRes, runsRes, friendsRes, activityRes] = await Promise.all([
-    pool.query('SELECT * FROM tasks WHERE is_active = TRUE ORDER BY id ASC'),
+  // Expire finished boost plans so the client always gets accurate active state
+  await pool.query(
+    `UPDATE user_boost_plans SET status = 'expired'
+     WHERE telegram_id = $1 AND status = 'active' AND (expires_at <= NOW() OR claims_done >= validity_days)`,
+    [telegramId]
+  );
+
+  const [tasksRes, claimsRes, runsRes, friendsRes, activityRes, activePlansRes] = await Promise.all([
+    pool.query(
+      `SELECT t.*, (SELECT COUNT(*)::int FROM task_claims c WHERE c.task_id = t.id) AS claim_count
+       FROM tasks t
+       WHERE t.is_active = TRUE
+         AND (COALESCE(t.max_clicks, 0) <= 0
+              OR (SELECT COUNT(*) FROM task_claims c2 WHERE c2.task_id = t.id) < t.max_clicks)
+       ORDER BY t.id ASC`
+    ),
     pool.query('SELECT task_id FROM task_claims WHERE telegram_id = $1', [telegramId]),
     pool.query(
       `SELECT game_key, COUNT(*)::int AS cnt FROM game_runs WHERE telegram_id = $1 AND run_date = CURRENT_DATE GROUP BY game_key`,
@@ -149,6 +163,10 @@ async function buildBootstrapPayload(telegramId) {
     pool.query(
       `SELECT id, title, type, delta_stbx, delta_gram, created_at
        FROM activity_log WHERE telegram_id = $1 ORDER BY id DESC LIMIT 25`,
+      [telegramId]
+    ),
+    pool.query(
+      `SELECT * FROM user_boost_plans WHERE telegram_id = $1 AND status = 'active' ORDER BY id DESC`,
       [telegramId]
     ),
   ]);
@@ -186,6 +204,8 @@ async function buildBootstrapPayload(telegramId) {
       icon: t.icon || 'gift',
       progress: t.category === 'quest' ? progress : undefined,
       target: t.category === 'quest' ? target : undefined,
+      clicks_done: Number(t.claim_count || 0),
+      max_clicks: Number(t.max_clicks || 0),
       completed,
       claimed,
     };
@@ -248,6 +268,7 @@ async function buildBootstrapPayload(telegramId) {
       first_name: u.first_name || 'Member',
       stbx_balance: Number(u.stbx_balance || 0),
       gram_balance: Number(u.gram_balance || 0),
+      deposited_gram_balance: Number(u.deposited_gram_balance || 0),
       is_verified: Boolean(u.is_verified),
       has_game_pass: Boolean(u.has_game_pass),
       streak_day: Number(u.streak_day || 1),
@@ -269,6 +290,19 @@ async function buildBootstrapPayload(telegramId) {
     activity,
     checkin_days: state.checkin_days || CHECKIN_DAYS,
     plans: state.plans || [],
+    active_plans: activePlansRes.rows.map((p) => ({
+      id: p.id,
+      plan_key: p.plan_key,
+      price_gram: Number(p.price_gram || 0),
+      daily_stbx: Number(p.daily_stbx || 0),
+      validity_days: Number(p.validity_days || 0),
+      claims_done: Number(p.claims_done || 0),
+      last_claim_at: p.last_claim_at,
+      started_at: p.started_at,
+      expires_at: p.expires_at,
+      status: p.status,
+    })),
+    deposited_gram_balance: Number(u.deposited_gram_balance || 0),
     workshop_milestones: [
       { id: 'wm_streak', title: 'Daily Check-In Streak', detail: 'Check in 7 days in a row', current: Math.min(7, Number(u.streak_day || 1) - (checkedInToday ? 0 : 1)), target: 7, pct_weight: 35 },
       { id: 'wm_ads', title: 'Watch & Earn Ads', detail: 'Complete 15 rewarded ads', current: Math.min(15, totalAdsToday), target: 15, pct_weight: 35 },
@@ -482,12 +516,21 @@ app.post('/api/task', requireTelegramUser, async (req, res) => {
   try {
     await client.query('BEGIN');
     await ensureUser(client, req.tgUser);
-    const tRes = await client.query('SELECT * FROM tasks WHERE id = $1 AND is_active = TRUE', [taskId]);
+    const tRes = await client.query('SELECT * FROM tasks WHERE id = $1 AND is_active = TRUE FOR UPDATE', [taskId]);
     if (tRes.rows.length === 0) {
       await client.query('ROLLBACK');
       return res.status(404).json({ ok: false, message: 'Task not found' });
     }
     const task = tRes.rows[0];
+    const maxClicks = Number(task.max_clicks || 0);
+    if (maxClicks > 0) {
+      const cntRes = await client.query('SELECT COUNT(*)::int AS cnt FROM task_claims WHERE task_id = $1', [taskId]);
+      if (Number(cntRes.rows[0]?.cnt || 0) >= maxClicks) {
+        await client.query('ROLLBACK');
+        const data = await buildBootstrapPayload(tid);
+        return res.status(400).json({ ok: false, message: 'Task click limit reached — this task is no longer available', data });
+      }
+    }
     const ins = await client.query(
       `INSERT INTO task_claims (telegram_id, task_id) VALUES ($1,$2) ON CONFLICT (telegram_id, task_id) DO NOTHING RETURNING id`,
       [tid, taskId]
@@ -508,7 +551,22 @@ app.post('/api/task', requireTelegramUser, async (req, res) => {
     );
     await client.query('COMMIT');
     const data = await buildBootstrapPayload(tid);
-    const updatedTask = data.tasks.find((t) => t.id === taskId);
+    // The task may have just hit its global click limit and disappeared from the
+    // payload — still return a usable task object for the claim animation/toast.
+    const updatedTask = data.tasks.find((t) => t.id === taskId) || {
+      id: task.id,
+      title: task.title,
+      subtitle: task.subtitle || '',
+      category: task.category,
+      reward_stbx: rewardStbx,
+      reward_gram: 0,
+      url: task.url || '',
+      icon: task.icon || 'gift',
+      clicks_done: maxClicks > 0 ? maxClicks : 0,
+      max_clicks: maxClicks,
+      completed: true,
+      claimed: true,
+    };
     res.json({ ok: true, task: updatedTask, data });
   } catch (err) {
     await client.query('ROLLBACK');
@@ -599,6 +657,7 @@ app.post('/api/game', requireTelegramUser, async (req, res) => {
 });
 
 app.post('/api/convert', requireTelegramUser, async (req, res) => {
+  return res.status(410).json({ ok: false, message: 'Convert is disabled. Please withdraw STBX directly.' });
   const tid = req.tgUser.telegram_id;
   const stbxAmt = Number(req.body?.amount || 0);
   if (!Number.isFinite(stbxAmt) || stbxAmt <= 0) {

@@ -10,6 +10,18 @@ const BOOST_PLANS = [
   { key: 'elite_soon', name: 'Elite Plan', price_gram: 0, validity_days: 30, daily_stbx: 0, image: '/plans/elite.jpg', grad: 'grad-violet', lip: '#4C1D95', btn_color: '#6D28D9', badge: 'COMING SOON', coming_soon: true, sort_order: 5 },
 ];
 
+// Telegram initData (verified by requireTelegramUser) is the source of truth for
+// identity. Header/body fallbacks are only kept for backwards compatibility.
+function resolveTelegramId(req) {
+  return String(
+    req.tgUser?.telegram_id ||
+    req.headers['x-telegram-id'] ||
+    req.query?.telegram_id ||
+    req.body?.telegram_id ||
+    ''
+  );
+}
+
 async function getActiveCatalog() {
   try {
     const state = await getDynamicState();
@@ -42,14 +54,18 @@ async function initBoostPlanTables() {
  * GET /api/boost-plans
  */
 router.get('/', async (req, res) => {
-  const tid = String(req.headers['x-telegram-id'] || req.query?.telegram_id || '');
+  const tid = resolveTelegramId(req);
   try {
-    // Auto-expire finished plans so users can cleanly purchase them again
-    await pool.query(`
-      UPDATE user_boost_plans
-      SET status = 'expired'
-      WHERE status = 'active' AND (expires_at <= NOW() OR claims_done >= validity_days)
-    `);
+    // Auto-expire this user's finished plans so they can cleanly purchase them again
+    if (tid) {
+      await pool.query(
+        `UPDATE user_boost_plans
+         SET status = 'expired'
+         WHERE telegram_id = $1 AND status = 'active'
+           AND (expires_at <= NOW() OR claims_done >= validity_days)`,
+        [tid]
+      );
+    }
     let activePlans = [];
     let depositedGram = 0;
     if (tid) {
@@ -74,7 +90,7 @@ router.get('/', async (req, res) => {
  * STRICTLY blocks re-purchase while same plan is still active.
  */
 router.post('/buy', async (req, res) => {
-  const tid = String(req.headers['x-telegram-id'] || req.body?.telegram_id || '');
+  const tid = resolveTelegramId(req);
   const catalog = await getActiveCatalog();
   const plan = catalog.find((p) => p.key === req.body?.plan_key && !p.coming_soon);
   if (!tid || !plan) return res.status(400).json({ error: 'Invalid user or plan' });
@@ -123,7 +139,7 @@ router.post('/buy', async (req, res) => {
 
     const ins = await client.query(
       `INSERT INTO user_boost_plans (telegram_id, plan_key, price_gram, daily_stbx, validity_days, expires_at)
-       VALUES ($1,$2,$3,$4,$5, NOW() + ($5 || ' days')::interval)
+       VALUES ($1,$2,$3,$4,$5, NOW() + ($5::int * INTERVAL '1 day'))
        RETURNING *`,
       [tid, plan.key, plan.price_gram, plan.daily_stbx, plan.validity_days]
     );
@@ -143,7 +159,7 @@ router.post('/buy', async (req, res) => {
  * Strict 24-hour cooldown & validity cap (zero unlimited claiming).
  */
 router.post('/claim', async (req, res) => {
-  const tid = String(req.headers['x-telegram-id'] || req.body?.telegram_id || '');
+  const tid = resolveTelegramId(req);
   const planKey = String(req.body?.plan_key || '');
   if (!tid || !planKey) return res.status(400).json({ error: 'Invalid request' });
 

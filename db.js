@@ -66,6 +66,7 @@ async function initDatabase() {
       url TEXT DEFAULT '',
       icon TEXT DEFAULT 'gift',
       target INT DEFAULT 1,
+      max_clicks INT DEFAULT 0,
       is_active BOOLEAN DEFAULT TRUE
     );
 
@@ -121,6 +122,7 @@ async function initDatabase() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS deposited_gram_balance NUMERIC(14,6) DEFAULT 0;
     ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS amount_stbx NUMERIC(14,4) DEFAULT 0;
     ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS admin_note TEXT DEFAULT '';
+    ALTER TABLE tasks ADD COLUMN IF NOT EXISTS max_clicks INT DEFAULT 0;
 
     CREATE TABLE IF NOT EXISTS app_settings (
       key TEXT PRIMARY KEY,
@@ -185,6 +187,7 @@ async function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users (referred_by);
     CREATE INDEX IF NOT EXISTS idx_activity_log_user_id ON activity_log (telegram_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_task_claims_user ON task_claims (telegram_id);
+    CREATE INDEX IF NOT EXISTS idx_task_claims_task ON task_claims (task_id);
   `);
 
   for (const t of SEED_TASKS) {

@@ -589,38 +589,64 @@ function addDeposit() {
 }
 
 // ---------------- Tasks ----------------
+const TASK_CATEGORIES = [
+  ['featured', 'Featured (Home + Quick Tasks)'],
+  ['quick', 'Quick Tasks (Earn tab)'],
+  ['quest', 'Quests (Earn tab, needs Target)'],
+];
+const TASK_ICONS = ['gift', 'telegram', 'x', 'youtube', 'video', 'gamepad', 'partner', 'users', 'share', 'flame'];
+function taskOptions(list, selected, labels) {
+  const val = String(selected || '');
+  const opts = list.map((v) => ({ v, label: labels ? (labels[v] || v) : v }));
+  if (val && !opts.some((o) => o.v === val)) opts.push({ v: val, label: val });
+  return opts.map((o) => '<option value="' + esc(o.v) + '"' + (o.v === val ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('');
+}
 async function renderTasks() {
   const d = await api('/api/admin/tasks');
   let html = '<div class="toolbar"><button class="btn btn-primary" onclick="addTask()">Add Task</button></div>';
   if (d.tasks && d.tasks.length) {
-    const rows = d.tasks.map((t) => [
-      t.id,
-      t.title,
-      t.category,
-      t.reward_stbx,
-      t.target,
-      badge(t.is_active),
-      t.claim_count || 0,
-      { __html: '<button class="btn btn-sm" onclick="editTask(\'' + esc(t.id) + '\')">Edit</button><button class="btn btn-sm btn-red" onclick="delTask(\'' + esc(t.id) + '\')">Del</button>' }
-    ]);
-    html += '<div class="card"><h3>Tasks <span class="hint">(total ' + d.tasks.length + ')</span></h3>' + tableHtml(['ID', 'Title', 'Category', 'Reward STBX', 'Target', 'Active', 'Claims', 'Actions'], rows) + '</div>';
+    const rows = d.tasks.map((t) => {
+      const clicks = Number(t.claim_count || 0);
+      const maxClicks = Number(t.max_clicks || 0);
+      return [
+        t.id,
+        t.title,
+        t.category,
+        fmt(t.reward_stbx) + ' STBX',
+        t.category === 'quest' ? (t.target || 1) : '—',
+        clicks,
+        maxClicks > 0 ? maxClicks + ' (' + Math.max(0, maxClicks - clicks) + ' left)' : '∞ unlimited',
+        badge(t.is_active),
+        { __html: '<button class="btn btn-sm" onclick="editTask(\'' + esc(t.id) + '\')">Edit</button><button class="btn btn-sm btn-red" onclick="delTask(\'' + esc(t.id) + '\')">Del</button>' }
+      ];
+    });
+    html += '<div class="card"><h3>Tasks <span class="hint">(total ' + d.tasks.length + ')</span></h3>' + tableHtml(['ID', 'Title', 'Category', 'Token Reward', 'Target', 'Clicks Done', 'Click Limit', 'Active', 'Actions'], rows) + '</div>';
   } else {
     html += '<div class="empty">No tasks.</div>';
   }
   return html;
 }
+function taskFormHtml(t) {
+  const isEdit = Boolean(t);
+  const catLabels = {};
+  for (const [v, label] of TASK_CATEGORIES) catLabels[v] = label;
+  return `
+    <label class="field"><span>Title *</span><input type="text" name="title" value="${isEdit ? esc(t.title) : ''}" required /></label>
+    <label class="field"><span>Subtitle</span><input type="text" name="subtitle" value="${isEdit ? esc(t.subtitle || '') : ''}" /></label>
+    <label class="field"><span>Category *</span><select name="category">${taskOptions(TASK_CATEGORIES.map((c) => c[0]), isEdit ? t.category : 'featured', catLabels)}</select></label>
+    <label class="field"><span>Token Reward (STBX)</span><input type="number" name="reward_stbx" step="0.0001" min="0" value="${isEdit ? (t.reward_stbx ?? 0) : 1}" /></label>
+    <label class="field"><span>URL (opened on Start)</span><input type="text" name="url" value="${isEdit ? esc(t.url || '') : ''}" placeholder="https://t.me/..." /></label>
+    <label class="field"><span>Icon</span><select name="icon">${taskOptions(TASK_ICONS, isEdit ? (t.icon || 'gift') : 'gift')}</select></label>
+    <label class="field"><span>Target (per-user actions for Quests)</span><input type="number" name="target" min="1" value="${isEdit ? (t.target ?? 1) : 1}" /></label>
+    <label class="field"><span>Click Limit — total clicks before task disappears</span><input type="number" name="max_clicks" min="0" step="1" value="${isEdit ? Number(t.max_clicks || 0) : 0}" /></label>
+    <p class="hint" style="margin:-4px 0 6px">0 = unlimited. Example: 10 → the task is removed from the mini app automatically after 10 users claim it.</p>
+    <label class="field"><span>Active</span><input type="checkbox" name="is_active" value="1"${isEdit ? checkAttr(t.is_active) : ' checked'} /></label>`;
+}
 function addTask() {
   openModal('Add Task', `
-    <form data-endpoint="/api/admin/tasks" data-method="POST" data-fields="id:str,title:str,subtitle:str,category:str,reward_stbx:num,url:str,icon:str,target:num,is_active:bool">
+    <form data-endpoint="/api/admin/tasks" data-method="POST" data-fields="id:str,title:str,subtitle:str,category:str,reward_stbx:num,url:str,icon:str,target:num,max_clicks:num,is_active:bool">
       <label class="field"><span>ID (optional)</span><input type="text" name="id" placeholder="auto" /></label>
-      <label class="field"><span>Title *</span><input type="text" name="title" required /></label>
-      <label class="field"><span>Subtitle</span><input type="text" name="subtitle" /></label>
-      <label class="field"><span>Category *</span><input type="text" name="category" required /></label>
-      <label class="field"><span>Reward STBX</span><input type="number" name="reward_stbx" step="0.0001" /></label>
-      <label class="field"><span>URL</span><input type="text" name="url" /></label>
-      <label class="field"><span>Icon</span><input type="text" name="icon" value="gift" /></label>
-      <label class="field"><span>Target</span><input type="number" name="target" value="1" /></label>
-      <label class="field"><span>Active</span><input type="checkbox" name="is_active" value="1" checked /></label>
+      ${taskFormHtml(null)}
       <div class="modal-actions"><button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
       <button type="submit" class="btn btn-primary">Add Task</button></div>
     </form>`);
@@ -631,15 +657,8 @@ async function editTask(id) {
     const t = (d.tasks || []).find((x) => x.id === id);
     if (!t) return;
     openModal('Edit Task ' + esc(id), `
-      <form data-endpoint="/api/admin/tasks/${encodeURIComponent(id)}" data-method="PATCH" data-fields="title:str,subtitle:str,category:str,reward_stbx:num,url:str,icon:str,target:num,is_active:bool">
-        <label class="field"><span>Title</span><input type="text" name="title" value="${esc(t.title)}" /></label>
-        <label class="field"><span>Subtitle</span><input type="text" name="subtitle" value="${esc(t.subtitle || '')}" /></label>
-        <label class="field"><span>Category</span><input type="text" name="category" value="${esc(t.category)}" /></label>
-        <label class="field"><span>Reward STBX</span><input type="number" name="reward_stbx" step="0.0001" value="${t.reward_stbx ?? 0}" /></label>
-        <label class="field"><span>URL</span><input type="text" name="url" value="${esc(t.url || '')}" /></label>
-        <label class="field"><span>Icon</span><input type="text" name="icon" value="${esc(t.icon || 'gift')}" /></label>
-        <label class="field"><span>Target</span><input type="number" name="target" value="${t.target ?? 1}" /></label>
-        <label class="field"><span>Active</span><input type="checkbox" name="is_active" value="1"${checkAttr(t.is_active)} /></label>
+      <form data-endpoint="/api/admin/tasks/${encodeURIComponent(id)}" data-method="PATCH" data-fields="title:str,subtitle:str,category:str,reward_stbx:num,url:str,icon:str,target:num,max_clicks:num,is_active:bool">
+        ${taskFormHtml(t)}
         <div class="modal-actions"><button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
         <button type="submit" class="btn btn-primary">Save</button></div>
       </form>`);
