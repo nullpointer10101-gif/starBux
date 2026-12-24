@@ -1127,7 +1127,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const outBtn = document.getElementById('logout-btn');
-  if (outBtn) outBtn.addEventListener('click', () => { logout().then(() => {}); });
+  if (outBtn) outBtn.addEventListener('click', () => { logout().then(() => { }); });
 
   // close modal on backdrop click
   const modalRoot = document.getElementById('modal-root');
@@ -1145,7 +1145,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (token) {
     const ls = document.getElementById('login-screen');
-    const app = document.getElementById('app-shell');
+    const app = document.getElementById('app');
     if (ls) ls.classList.add('hidden');
     if (app) app.classList.remove('hidden');
   }
