@@ -473,7 +473,11 @@ async function openUser(tid) {
       html += '<div class="card"><h3>TON Deposits</h3>' + tableHtml(['TX', 'Amount TON', 'Purpose', 'Memo'], (d.deposits || []).map((x) => [x.tx_hash, x.amount_ton, x.purpose || '—', x.memo || '—'])) + '</div>';
     }
     if ((d.plans || []).length) {
-      html += '<div class="card"><h3>Boost Plans</h3>' + tableHtml(['ID', 'Plan', 'Status', 'Claims', 'Validity'], (d.plans || []).map((p) => [p.id, p.plan_key, badge(p.status), (p.claims_done || 0) + '/' + (p.validity_days || 0), relTime(p.expires_at)])) + '</div>';
+      html += '<div class="card"><h3>Boost Plans</h3>' + tableHtml(['ID', 'Plan', 'Status', 'Runs', 'Runs Left', 'Max Token', 'Expires'], (d.plans || []).map((p) => {
+        const runs = Number(p.validity_days || 0);
+        const done = Number(p.claims_done || 0);
+        return [p.id, p.plan_key, badge(p.status), done + '/' + runs, Math.max(0, runs - done), Math.round(Number(p.daily_stbx || 0) * runs * 100) / 100, relTime(p.expires_at)];
+      })) + '</div>';
     }
     sec.innerHTML = html;
   } catch (e) {
@@ -654,19 +658,24 @@ async function renderPlans() {
   const d = await api('/api/admin/plans');
   let html = '<div class="toolbar"><button class="btn btn-primary" onclick="addPlan()">Add Plan</button></div>';
   if (d.plans && d.plans.length) {
-    const rows = d.plans.map((p) => [
-      p.key,
-      p.name,
-      p.price_gram,
-      p.validity_days,
-      p.daily_stbx,
-      p.badge,
-      badge(p.is_active),
-      p.sold_total || 0,
-      p.active_now || 0,
-      { __html: '<button class="btn btn-sm" onclick="editPlan(\'' + esc(p.key) + '\')">Edit</button><button class="btn btn-sm btn-red" onclick="delPlan(\'' + esc(p.key) + '\')">Del</button>' }
-    ]);
-    html += '<div class="card"><h3>Boost Plans Catalog <span class="hint">(total ' + d.plans.length + ')</span></h3>' + tableHtml(['Key', 'Name', 'Price (GRAM)', 'Validity', 'Daily STBX', 'Badge', 'Active', 'Sold', 'Active Now', 'Actions'], rows) + '</div>';
+    const rows = d.plans.map((p) => {
+      const runs = Number(p.validity_days || 0);
+      const maxToken = Math.round(Number(p.daily_stbx || 0) * runs * 100) / 100;
+      return [
+        p.key,
+        p.name,
+        p.price_gram,
+        runs + ' runs',
+        p.daily_stbx,
+        maxToken,
+        p.badge,
+        badge(p.is_active),
+        p.sold_total || 0,
+        p.active_now || 0,
+        { __html: '<button class="btn btn-sm" onclick="editPlan(\'' + esc(p.key) + '\')">Edit</button><button class="btn btn-sm btn-red" onclick="delPlan(\'' + esc(p.key) + '\')">Del</button>' }
+      ];
+    });
+    html += '<div class="card"><h3>Boost Plans Catalog <span class="hint">(total ' + d.plans.length + ')</span></h3>' + tableHtml(['Key', 'Name', 'Price (GRAM)', 'Runs', 'Daily STBX', 'Max Token', 'Badge', 'Active', 'Sold', 'Active Now', 'Actions'], rows) + '</div>';
   } else {
     html += '<div class="empty">No plans.</div>';
   }
@@ -728,19 +737,26 @@ function delPlan(key) {
 async function renderUserPlans() {
   const d = await api('/api/admin/user-plans');
   if (d.user_plans && d.user_plans.length) {
-    const rows = d.user_plans.map((p) => [
-      p.id,
-      p.telegram_id,
-      p.username || '—',
-      p.plan_key,
-      p.price_gram,
-      p.daily_stbx,
-      p.validity_days,
-      (p.claims_done || 0) + '/' + (p.validity_days || 0),
-      badge(p.status),
-      { __html: '<button class="btn btn-sm" onclick="expireUserPlan(' + p.id + ')">Expire</button>' }
-    ]);
-    return '<div class="card"><h3>User Boost Plans <span class="hint">(total ' + d.user_plans.length + ')</span></h3>' + tableHtml(['ID', 'Telegram ID', 'Username', 'Plan', 'Price (GRAM)', 'Daily STBX', 'Validity', 'Claims', 'Status', 'Actions'], rows) + '</div>';
+    const rows = d.user_plans.map((p) => {
+      const runs = Number(p.validity_days || 0);
+      const done = Number(p.claims_done || 0);
+      const runsLeft = Math.max(0, runs - done);
+      const maxToken = Math.round(Number(p.daily_stbx || 0) * runs * 100) / 100;
+      return [
+        p.id,
+        p.telegram_id,
+        p.username || '—',
+        p.plan_key,
+        p.price_gram,
+        p.daily_stbx,
+        done + '/' + runs,
+        runsLeft,
+        maxToken,
+        badge(p.status),
+        { __html: '<button class="btn btn-sm" onclick="expireUserPlan(' + p.id + ')">Expire</button>' }
+      ];
+    });
+    return '<div class="card"><h3>User Boost Plans <span class="hint">(total ' + d.user_plans.length + ')</span></h3>' + tableHtml(['ID', 'Telegram ID', 'Username', 'Plan', 'Price (GRAM)', 'Daily STBX', 'Runs', 'Runs Left', 'Max Token', 'Status', 'Actions'], rows) + '</div>';
   }
   return '<div class="empty">No user plans.</div>';
 }
