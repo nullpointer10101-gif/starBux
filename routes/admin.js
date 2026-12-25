@@ -326,15 +326,24 @@ router.post('/withdrawals/:id/action', async (req, res) => {
       try {
         const state = await getDynamicState();
         const payoutCh = (state.settings.payout_channel_username || 'starbxpayouts').replace(/^@/, '');
-        const maskedWallet = `${String(w.wallet_address).slice(0, 6)}...${String(w.wallet_address).slice(-4)}`;
+        const uRes = await pool.query('SELECT username FROM users WHERE telegram_id = $1', [w.telegram_id]);
+        const uname = uRes.rows[0]?.username ? `@${uRes.rows[0].username}` : `<code>${String(w.telegram_id).slice(0, 3)}***${String(w.telegram_id).slice(-2)}</code>`;
+        const paidTime = new Date(w.processed_at || Date.now()).toLocaleString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'UTC',
+          hour12: false,
+        }) + ' UTC';
         const txLine = txHash ? `\n<b>TX:</b> <a href="https://tonviewer.com/transaction/${encodeURIComponent(txHash)}">View on Tonviewer</a>` : '';
         const botUsername = (state.settings.bot_username || 'starboxnftbot').replace(/^@/, '');
         const text =
-          `<b>STARBX EARN · Payout Receipt</b>\n\n` +
-          `<b>Status:</b> Completed\n` +
-          `<b>Amount:</b> <code>${Number(w.amount_gram).toFixed(4)} TON</code>\n` +
-          `<b>Recipient:</b> <code>${maskedWallet}</code>\n` +
-          `<b>Player ID:</b> <code>${String(w.telegram_id).slice(0, 3)}***${String(w.telegram_id).slice(-2)}</code>\n` +
+          `✅ <b>${Number(w.amount_gram).toFixed(4)} TON Received</b>\n\n` +
+          `<b>User:</b> ${uname}\n` +
+          `<b>Wallet:</b> <code>${String(w.wallet_address)}</code>\n` +
+          `<b>Time:</b> ${paidTime}\n` +
           `<b>Network:</b> TON Mainnet` +
           txLine;
         const buttons = [
@@ -343,18 +352,23 @@ router.post('/withdrawals/:id/action', async (req, res) => {
         if (txHash) {
           buttons.push({ text: 'Tonviewer TX', url: `https://tonviewer.com/transaction/${encodeURIComponent(txHash)}` });
         }
-        const photoRes = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendPhoto`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: `@${payoutCh}`,
-            photo: 'https://starbux.onrender.com/payout-card.jpg',
-            caption: text,
-            parse_mode: 'HTML',
-            reply_markup: { inline_keyboard: [buttons] },
-          }),
-        });
-        const photoJson = await photoRes.json().catch(() => ({}));
+        const fs = require('fs');
+        const path = require('path');
+        const imgPath = path.join(__dirname, '../public/payout-card.jpg');
+        let photoJson = { ok: false };
+        if (fs.existsSync(imgPath)) {
+          const form = new FormData();
+          form.append('chat_id', `@${payoutCh}`);
+          form.append('photo', new Blob([fs.readFileSync(imgPath)], { type: 'image/jpeg' }), 'payout-card.jpg');
+          form.append('caption', text);
+          form.append('parse_mode', 'HTML');
+          form.append('reply_markup', JSON.stringify({ inline_keyboard: [buttons] }));
+          const photoRes = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendPhoto`, {
+            method: 'POST',
+            body: form,
+          });
+          photoJson = await photoRes.json().catch(() => ({}));
+        }
         if (!photoJson.ok) {
           await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
             method: 'POST',
