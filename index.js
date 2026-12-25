@@ -450,29 +450,6 @@ app.post('/api/checkin', requireTelegramUser, async (req, res) => {
     );
     await client.query('COMMIT');
 
-    // Notify Admin Telegram ID about new withdrawal request
-    const adminTgId = process.env.ADMIN_TELEGRAM_ID || cfg.admin_telegram_id;
-    if (adminTgId && process.env.TELEGRAM_BOT_TOKEN) {
-      const uname = req.tgUser?.username ? `@${req.tgUser.username}` : (req.tgUser?.first_name || 'User');
-      const adminMsg =
-        `🔔 <b>NEW WITHDRAWAL REQUEST</b>\n\n` +
-        `👤 <b>User:</b> ${uname} (<code>${tid}</code>)\n` +
-        `🪙 <b>STBX:</b> <b>${amountStbx} STBX</b>\n` +
-        `💎 <b>TON/GRAM:</b> <b>${gramOut} TON</b>\n` +
-        `👛 <b>Wallet:</b> <code>${wallet}</code>\n` +
-        `🆔 <b>Request ID:</b> #${wd.rows[0]?.id || ''}`;
-      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: adminTgId,
-          text: adminMsg,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        }),
-      }).catch((e) => console.warn('Admin withdraw notify failed:', e.message));
-    }
-
     const data = await buildBootstrapPayload(tid);
     res.json({ ok: true, reward: dayInfo.reward, data });
   } catch (err) {
@@ -521,29 +498,6 @@ app.post('/api/ad', requireTelegramUser, async (req, res) => {
       [tid, `Watch & Earn #${slot}`, reward]
     );
     await client.query('COMMIT');
-
-    // Notify Admin Telegram ID about new withdrawal request
-    const adminTgId = process.env.ADMIN_TELEGRAM_ID || cfg.admin_telegram_id;
-    if (adminTgId && process.env.TELEGRAM_BOT_TOKEN) {
-      const uname = req.tgUser?.username ? `@${req.tgUser.username}` : (req.tgUser?.first_name || 'User');
-      const adminMsg =
-        `🔔 <b>NEW WITHDRAWAL REQUEST</b>\n\n` +
-        `👤 <b>User:</b> ${uname} (<code>${tid}</code>)\n` +
-        `🪙 <b>STBX:</b> <b>${amountStbx} STBX</b>\n` +
-        `💎 <b>TON/GRAM:</b> <b>${gramOut} TON</b>\n` +
-        `👛 <b>Wallet:</b> <code>${wallet}</code>\n` +
-        `🆔 <b>Request ID:</b> #${wd.rows[0]?.id || ''}`;
-      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: adminTgId,
-          text: adminMsg,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        }),
-      }).catch((e) => console.warn('Admin withdraw notify failed:', e.message));
-    }
 
     const data = await buildBootstrapPayload(tid);
     res.json({ ok: true, reward, data });
@@ -598,29 +552,6 @@ app.post('/api/task', requireTelegramUser, async (req, res) => {
       [tid, task.title, rewardStbx]
     );
     await client.query('COMMIT');
-
-    // Notify Admin Telegram ID about new withdrawal request
-    const adminTgId = process.env.ADMIN_TELEGRAM_ID || cfg.admin_telegram_id;
-    if (adminTgId && process.env.TELEGRAM_BOT_TOKEN) {
-      const uname = req.tgUser?.username ? `@${req.tgUser.username}` : (req.tgUser?.first_name || 'User');
-      const adminMsg =
-        `🔔 <b>NEW WITHDRAWAL REQUEST</b>\n\n` +
-        `👤 <b>User:</b> ${uname} (<code>${tid}</code>)\n` +
-        `🪙 <b>STBX:</b> <b>${amountStbx} STBX</b>\n` +
-        `💎 <b>TON/GRAM:</b> <b>${gramOut} TON</b>\n` +
-        `👛 <b>Wallet:</b> <code>${wallet}</code>\n` +
-        `🆔 <b>Request ID:</b> #${wd.rows[0]?.id || ''}`;
-      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: adminTgId,
-          text: adminMsg,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        }),
-      }).catch((e) => console.warn('Admin withdraw notify failed:', e.message));
-    }
 
     const data = await buildBootstrapPayload(tid);
     // The task may have just hit its global click limit and disappeared from the
@@ -719,29 +650,6 @@ app.post('/api/game', requireTelegramUser, async (req, res) => {
     );
     await client.query('COMMIT');
 
-    // Notify Admin Telegram ID about new withdrawal request
-    const adminTgId = process.env.ADMIN_TELEGRAM_ID || cfg.admin_telegram_id;
-    if (adminTgId && process.env.TELEGRAM_BOT_TOKEN) {
-      const uname = req.tgUser?.username ? `@${req.tgUser.username}` : (req.tgUser?.first_name || 'User');
-      const adminMsg =
-        `🔔 <b>NEW WITHDRAWAL REQUEST</b>\n\n` +
-        `👤 <b>User:</b> ${uname} (<code>${tid}</code>)\n` +
-        `🪙 <b>STBX:</b> <b>${amountStbx} STBX</b>\n` +
-        `💎 <b>TON/GRAM:</b> <b>${gramOut} TON</b>\n` +
-        `👛 <b>Wallet:</b> <code>${wallet}</code>\n` +
-        `🆔 <b>Request ID:</b> #${wd.rows[0]?.id || ''}`;
-      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: adminTgId,
-          text: adminMsg,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        }),
-      }).catch((e) => console.warn('Admin withdraw notify failed:', e.message));
-    }
-
     const data = await buildBootstrapPayload(tid);
     res.json({ ok: true, reward, bonusApplied: Boolean(u.has_game_pass), data });
   } catch (err) {
@@ -781,29 +689,6 @@ app.post('/api/convert', requireTelegramUser, async (req, res) => {
     );
     await client.query('COMMIT');
 
-    // Notify Admin Telegram ID about new withdrawal request
-    const adminTgId = process.env.ADMIN_TELEGRAM_ID || cfg.admin_telegram_id;
-    if (adminTgId && process.env.TELEGRAM_BOT_TOKEN) {
-      const uname = req.tgUser?.username ? `@${req.tgUser.username}` : (req.tgUser?.first_name || 'User');
-      const adminMsg =
-        `🔔 <b>NEW WITHDRAWAL REQUEST</b>\n\n` +
-        `👤 <b>User:</b> ${uname} (<code>${tid}</code>)\n` +
-        `🪙 <b>STBX:</b> <b>${amountStbx} STBX</b>\n` +
-        `💎 <b>TON/GRAM:</b> <b>${gramOut} TON</b>\n` +
-        `👛 <b>Wallet:</b> <code>${wallet}</code>\n` +
-        `🆔 <b>Request ID:</b> #${wd.rows[0]?.id || ''}`;
-      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: adminTgId,
-          text: adminMsg,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        }),
-      }).catch((e) => console.warn('Admin withdraw notify failed:', e.message));
-    }
-
     const data = await buildBootstrapPayload(tid);
     res.json({ ok: true, gramOut, data });
   } catch (err) {
@@ -842,29 +727,6 @@ app.post('/api/verify-wallet', requireTelegramUser, async (req, res) => {
       }
     }
     await client.query('COMMIT');
-
-    // Notify Admin Telegram ID about new withdrawal request
-    const adminTgId = process.env.ADMIN_TELEGRAM_ID || cfg.admin_telegram_id;
-    if (adminTgId && process.env.TELEGRAM_BOT_TOKEN) {
-      const uname = req.tgUser?.username ? `@${req.tgUser.username}` : (req.tgUser?.first_name || 'User');
-      const adminMsg =
-        `🔔 <b>NEW WITHDRAWAL REQUEST</b>\n\n` +
-        `👤 <b>User:</b> ${uname} (<code>${tid}</code>)\n` +
-        `🪙 <b>STBX:</b> <b>${amountStbx} STBX</b>\n` +
-        `💎 <b>TON/GRAM:</b> <b>${gramOut} TON</b>\n` +
-        `👛 <b>Wallet:</b> <code>${wallet}</code>\n` +
-        `🆔 <b>Request ID:</b> #${wd.rows[0]?.id || ''}`;
-      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: adminTgId,
-          text: adminMsg,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        }),
-      }).catch((e) => console.warn('Admin withdraw notify failed:', e.message));
-    }
 
     const data = await buildBootstrapPayload(tid);
     res.json({ ok: true, referral_bonus_stbx: 5, data });
@@ -912,29 +774,6 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
       [tid, `Payout Queued · ${wallet.slice(0, 6)}...${wallet.slice(-4)}`, -amountStbx]
     );
     await client.query('COMMIT');
-
-    // Notify Admin Telegram ID about new withdrawal request
-    const adminTgId = process.env.ADMIN_TELEGRAM_ID || cfg.admin_telegram_id;
-    if (adminTgId && process.env.TELEGRAM_BOT_TOKEN) {
-      const uname = req.tgUser?.username ? `@${req.tgUser.username}` : (req.tgUser?.first_name || 'User');
-      const adminMsg =
-        `🔔 <b>NEW WITHDRAWAL REQUEST</b>\n\n` +
-        `👤 <b>User:</b> ${uname} (<code>${tid}</code>)\n` +
-        `🪙 <b>STBX:</b> <b>${amountStbx} STBX</b>\n` +
-        `💎 <b>TON/GRAM:</b> <b>${gramOut} TON</b>\n` +
-        `👛 <b>Wallet:</b> <code>${wallet}</code>\n` +
-        `🆔 <b>Request ID:</b> #${wd.rows[0]?.id || ''}`;
-      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: adminTgId,
-          text: adminMsg,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        }),
-      }).catch((e) => console.warn('Admin withdraw notify failed:', e.message));
-    }
 
     const data = await buildBootstrapPayload(tid);
     res.json({ ok: true, amount_stbx: amountStbx, amount_gram: gramOut, withdrawal: wd.rows[0], message: 'Auto-paid within 30 mins', data });
