@@ -327,31 +327,47 @@ router.post('/withdrawals/:id/action', async (req, res) => {
         const state = await getDynamicState();
         const payoutCh = (state.settings.payout_channel_username || 'starbxpayouts').replace(/^@/, '');
         const maskedWallet = `${String(w.wallet_address).slice(0, 6)}...${String(w.wallet_address).slice(-4)}`;
-        const txLine = txHash ? `\n🔗 <b>TX:</b> <a href="https://tonviewer.com/transaction/${encodeURIComponent(txHash)}">View on Tonviewer</a>` : '';
+        const txLine = txHash ? `\n<b>TX:</b> <a href="https://tonviewer.com/transaction/${encodeURIComponent(txHash)}">View on Tonviewer</a>` : '';
         const botUsername = (state.settings.bot_username || 'starboxnftbot').replace(/^@/, '');
         const text =
-          `✅ <b>PAYOUT COMPLETED · STARBX EARN</b>\n\n` +
-          `👤 <b>User ID:</b> <code>${String(w.telegram_id).slice(0, 3)}***${String(w.telegram_id).slice(-2)}</code>\n` +
-          `💎 <b>Amount:</b> <b>${Number(w.amount_gram).toFixed(4)} TON</b>\n` +
-          `👛 <b>Wallet:</b> <code>${maskedWallet}</code>${txLine}\n\n` +
-          `🚀 Start earning: @${botUsername}`;
+          `<b>STARBX EARN · Payout Receipt</b>\n\n` +
+          `<b>Status:</b> Completed\n` +
+          `<b>Amount:</b> <code>${Number(w.amount_gram).toFixed(4)} TON</code>\n` +
+          `<b>Recipient:</b> <code>${maskedWallet}</code>\n` +
+          `<b>Player ID:</b> <code>${String(w.telegram_id).slice(0, 3)}***${String(w.telegram_id).slice(-2)}</code>\n` +
+          `<b>Network:</b> TON Mainnet` +
+          txLine;
         const buttons = [
-          { text: '🚀 Open Mini App', url: `https://t.me/${botUsername}?start=payout` },
+          { text: 'Open @' + botUsername, url: `https://t.me/${botUsername}?start=payout` },
         ];
         if (txHash) {
-          buttons.push({ text: '🔗 View on Tonviewer', url: `https://tonviewer.com/transaction/${encodeURIComponent(txHash)}` });
+          buttons.push({ text: 'Tonviewer TX', url: `https://tonviewer.com/transaction/${encodeURIComponent(txHash)}` });
         }
-        await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        const photoRes = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendPhoto`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: `@${payoutCh}`,
-            text,
+            photo: 'https://starbux.onrender.com/payout-card.jpg',
+            caption: text,
             parse_mode: 'HTML',
-            disable_web_page_preview: true,
             reply_markup: { inline_keyboard: [buttons] },
           }),
         });
+        const photoJson = await photoRes.json().catch(() => ({}));
+        if (!photoJson.ok) {
+          await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: `@${payoutCh}`,
+              text,
+              parse_mode: 'HTML',
+              disable_web_page_preview: true,
+              reply_markup: { inline_keyboard: [buttons] },
+            }),
+          });
+        }
       } catch (e) {
         console.warn('[Admin] Failed to post payout proof:', e.message);
       }
