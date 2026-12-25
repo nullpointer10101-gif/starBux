@@ -141,7 +141,7 @@ async function buildBootstrapPayload(telegramId) {
     [telegramId]
   );
 
-  const [tasksRes, claimsRes, runsRes, friendsRes, activityRes, activePlansRes] = await Promise.all([
+  const [tasksRes, claimsRes, runsRes, friendsStatsRes, friendsRes, activityRes, activePlansRes] = await Promise.all([
     pool.query(
       `SELECT t.*, (SELECT COUNT(*)::int FROM task_claims c WHERE c.task_id = t.id) AS claim_count
        FROM tasks t
@@ -153,6 +153,13 @@ async function buildBootstrapPayload(telegramId) {
     pool.query('SELECT task_id FROM task_claims WHERE telegram_id = $1', [telegramId]),
     pool.query(
       `SELECT game_key, COUNT(*)::int AS cnt FROM game_runs WHERE telegram_id = $1 AND run_date = CURRENT_DATE GROUP BY game_key`,
+      [telegramId]
+    ),
+    pool.query(
+      `SELECT COUNT(*)::int AS total_friends,
+              COUNT(*) FILTER (WHERE is_verified)::int AS active_friends,
+              COUNT(*) FILTER (WHERE referral_bonus_paid)::int AS paid_friends
+       FROM users WHERE referred_by = $1`,
       [telegramId]
     ),
     pool.query(
@@ -235,8 +242,9 @@ async function buildBootstrapPayload(telegramId) {
     };
   });
 
-  const activeFriendsCount = friendsRes.rows.filter((f) => f.is_verified).length;
-  const refEarnedStbx = friendsRes.rows.filter((f) => f.referral_bonus_paid).length * refBonus;
+  const totalFriendsCount = Number(friendsStatsRes.rows[0]?.total_friends || 0);
+  const activeFriendsCount = Number(friendsStatsRes.rows[0]?.active_friends || 0);
+  const refEarnedStbx = Number(friendsStatsRes.rows[0]?.paid_friends || 0) * refBonus;
 
   const activity = activityRes.rows.map((a) => ({
     id: String(a.id),
@@ -279,7 +287,7 @@ async function buildBootstrapPayload(telegramId) {
       joined_at: joinedLabel,
       wallet_address: u.wallet_address || '',
       referral_code: u.referral_code || `sb_${u.telegram_id}`,
-      total_friends: friendsRes.rows.length,
+      total_friends: totalFriendsCount,
       active_friends: activeFriendsCount,
       referral_earned_stbx: refEarnedStbx,
       arcade_runs_today: arcadeRunsToday,
