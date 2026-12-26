@@ -366,7 +366,8 @@ async function renderOverview() {
         '</div></div>';
     }
     html += '<div class="grid g-3">';
-    html += cardKpi('Total Users', s.total_users, 'New today: ' + (s.new_today || 0), 'users', 'gold');
+    html += cardKpi('New Users Today', s.new_today || 0, 'Joined today', 'users', 'emerald');
+    html += cardKpi('Total Users', s.total_users, 'All-time members', 'users', 'gold');
     html += cardKpi('Verified Users', s.verified_users, 'Banned: ' + (s.banned_users || 0), 'user-check', 'emerald');
     html += cardKpi('VIP Users', s.vip_users, 'Has game pass', 'crown', 'violet');
     html += cardKpi('Total STBX', s.total_stbx, 'Across all users', 'zap', 'pink');
@@ -1020,6 +1021,26 @@ const BROADCAST_TEMPLATES = [
     label: '💸 Payouts Live',
     btn: '💸 Open STARBX EARN',
     msg: '💸 <b>INSTANT TON PAYOUTS LIVE!</b>\n\nVerify your wallet once, hit <b>15 STBX</b>, and cash out straight to your TON wallet.\n\n✅ Play games. Earn real crypto.',
+  },
+  {
+    label: '⚡ Auto-Payouts',
+    btn: '⚡ Cash Out Now',
+    msg: '⚡ <b>INSTANT AUTO-PAYOUTS ENABLED!</b>\n\nWithdrawals up to <b>20 STBX</b> are now processed automatically straight to your Tonkeeper.\n\n🎮 Play &amp; withdraw today!',
+  },
+  {
+    label: '🎮 Games Reset',
+    btn: '🎮 Play Arcade Now',
+    msg: '🎮 <b>DAILY ARCADE RUNS RESET!</b>\n\nYour fresh daily runs are ready in Sky Drop, Neon Bowling &amp; Pulse Catch.\n\n🏆 Stack STBX before today resets!',
+  },
+  {
+    label: '👥 Invite & Earn',
+    btn: '👥 Invite Friends',
+    msg: '👥 <b>EARN +5 STBX PER FRIEND!</b>\n\nShare your invite link and get <b>+5 STBX</b> for every friend who verifies their wallet.\n\n🚀 Unlimited referrals!',
+  },
+  {
+    label: '💎 Verify Wallet',
+    btn: '💎 Verify Now',
+    msg: '💎 <b>UNLOCK INSTANT WITHDRAWALS!</b>\n\nComplete your one-time <b>0.05 TON</b> wallet verification to unlock automatic TON payouts forever.\n\n✅ Takes 10 seconds!',
   },
 ];
 
