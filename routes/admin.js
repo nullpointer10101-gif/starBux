@@ -109,13 +109,22 @@ router.get('/stats', async (req, res) => {
 
     const fetchTonBal = async (addr) => {
       try {
-        const r = await fetch(`https://tonapi.io/v2/accounts/${encodeURIComponent(addr)}`, { signal: AbortSignal.timeout(3000) });
-        if (!r.ok) return null;
-        const j = await r.json();
-        return Number(j.balance || 0) / 1e9;
-      } catch {
-        return null;
-      }
+        const headers = process.env.TONAPI_KEY ? { Authorization: `Bearer ${process.env.TONAPI_KEY}` } : {};
+        const r = await fetch(`https://tonapi.io/v2/accounts/${encodeURIComponent(addr)}`, { headers, signal: AbortSignal.timeout(3000) });
+        if (r.ok) {
+          const j = await r.json();
+          if (j && j.balance !== undefined) return Number(j.balance) / 1e9;
+        }
+      } catch { }
+      try {
+        const keyParam = process.env.TONCENTER_API_KEY ? `&api_key=${encodeURIComponent(process.env.TONCENTER_API_KEY)}` : '';
+        const r2 = await fetch(`https://toncenter.com/api/v2/getAddressBalance?address=${encodeURIComponent(addr)}${keyParam}`, { signal: AbortSignal.timeout(3000) });
+        if (r2.ok) {
+          const j2 = await r2.json();
+          if (j2 && j2.ok && j2.result !== undefined) return Number(j2.result) / 1e9;
+        }
+      } catch { }
+      return null;
     };
     const officialAddr = process.env.OFFICIAL_WALLET || 'UQA8f9SLFDfZy3-MbKJrA7cyDX_lea8E4aAm425WKkPVerc6';
     const hotAddr = 'UQCk-kVlqgwfppQD4zE3dx-GsFAXM_ypOAu4a-mwGo3pxUzs';
