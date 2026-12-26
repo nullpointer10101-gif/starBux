@@ -828,9 +828,9 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
     );
     await client.query('COMMIT');
 
-    // If auto-approved (<= 20 STBX) and HOT_WALLET_MNEMONIC is set, send TON on-chain with "StarBox Payout" memo
+    // If auto-approved (<= 20 STBX) and HOT_WALLET_MNEMONIC is set, send TON on-chain with "🎁 StarBox Payout" memo
     if (isAutoApproved && process.env.HOT_WALLET_MNEMONIC) {
-      sendAutoTonPayout(wallet, gramOut, 'StarBox Payout').catch((e) =>
+      sendAutoTonPayout(wallet, gramOut, '🎁 StarBox Payout').catch((e) =>
         console.warn('[AutoPayout] Failed:', e.message)
       );
     }
@@ -860,10 +860,12 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
 
     // Notify the user directly via Telegram Bot when auto-approved + post to @starbxpayouts
     if (isAutoApproved && process.env.TELEGRAM_BOT_TOKEN) {
+      const tonviewerWalletUrl = `https://tonviewer.com/${encodeURIComponent(wallet)}`;
       const userMsg =
         `✅ <b>Your Withdrawal Has Been Approved &amp; Processed!</b>\n\n` +
         `💎 <b>Amount:</b> <b>${gramOut.toFixed(4)} TON</b> (<i>Tonkeeper</i>)\n` +
-        `👛 <b>Wallet:</b> <code>${wallet}</code>\n\n` +
+        `👛 <b>Wallet:</b> <code>${wallet}</code>\n` +
+        `🔗 <a href="${tonviewerWalletUrl}">View Transaction on Tonviewer →</a>\n\n` +
         `Thank you for playing <b>STARBX EARN</b>!`;
       fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: 'POST',
@@ -902,8 +904,12 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
             `👥 <b>Valid Refs:</b> ${validRefs}\n` +
             `📊 <b>TON Payout:</b> #${payoutNum}${payoutNum === 1 ? ' (First TON Payout)' : ''}\n` +
             `🏦 <b>Wallet:</b> <code>${maskedWallet}</code>\n` +
-            `🕒 <b>Time:</b> ${paidTime}`;
-          const buttons = [{ text: 'Open @' + botUsername, url: `https://t.me/${botUsername}?start=payout` }];
+            `🕒 <b>Time:</b> ${paidTime}\n` +
+            `🔗 <a href="${tonviewerWalletUrl}">Verify on Tonviewer →</a>`;
+          const buttons = [
+            { text: 'Open @' + botUsername, url: `https://t.me/${botUsername}?start=payout` },
+            { text: '🔗 View Transaction', url: tonviewerWalletUrl },
+          ];
           const fs = require('fs');
           const imgPath = path.join(__dirname, 'public/payout-card.jpg');
           let photoJson = { ok: false };
