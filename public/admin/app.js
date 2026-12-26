@@ -1024,8 +1024,8 @@ const BROADCAST_TEMPLATES = [
   },
   {
     label: '⚡ Auto-Payouts',
-    btn: '⚡ Cash Out Now',
-    msg: '⚡ <b>INSTANT AUTO-PAYOUTS ENABLED!</b>\n\nWithdrawals up to <b>20 STBX</b> are now processed automatically straight to your Tonkeeper.\n\n🎮 Play &amp; withdraw today!',
+    btn: '⚡ Play & Cash Out',
+    msg: '⚡ <b>INSTANT AUTO-PAYOUTS ARE LIVE!</b>\n\nPlay games, complete tasks &amp; get paid <b>instantly</b> straight to your Tonkeeper wallet.\n\n🎮 Play &amp; earn real money today!',
   },
   {
     label: '🎮 Games Reset',
