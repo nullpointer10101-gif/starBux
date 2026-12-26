@@ -141,7 +141,7 @@ async function buildBootstrapPayload(telegramId) {
     [telegramId]
   );
 
-  const [tasksRes, claimsRes, runsRes, friendsStatsRes, friendsRes, activityRes, activePlansRes] = await Promise.all([
+  const [tasksRes, claimsRes, runsRes, friendsStatsRes, friendsRes, activityRes, activePlansRes, lastWdRes] = await Promise.all([
     pool.query(
       `SELECT t.*, (SELECT COUNT(*)::int FROM task_claims c WHERE c.task_id = t.id) AS claim_count
        FROM tasks t
@@ -174,6 +174,10 @@ async function buildBootstrapPayload(telegramId) {
     ),
     pool.query(
       `SELECT * FROM user_boost_plans WHERE telegram_id = $1 AND status = 'active' ORDER BY id DESC`,
+      [telegramId]
+    ),
+    pool.query(
+      `SELECT created_at FROM withdrawals WHERE telegram_id = $1 ORDER BY id DESC LIMIT 1`,
       [telegramId]
     ),
   ]);
@@ -291,6 +295,11 @@ async function buildBootstrapPayload(telegramId) {
       active_friends: activeFriendsCount,
       referral_earned_stbx: refEarnedStbx,
       arcade_runs_today: arcadeRunsToday,
+      next_withdraw_at:
+        lastWdRes.rows[0]?.created_at &&
+        new Date(lastWdRes.rows[0].created_at).getTime() + 86400000 > Date.now()
+          ? new Date(new Date(lastWdRes.rows[0].created_at).getTime() + 86400000).toISOString()
+          : null,
     },
     tasks,
     games,
@@ -766,6 +775,25 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
       const data = await buildBootstrapPayload(tid);
       return res.status(403).json({ ok: false, message: `Complete one-time ${cfg.verify_ton_amount} TON wallet verification first.`, data });
     }
+    const lastWd = await client.query(
+      `SELECT created_at FROM withdrawals WHERE telegram_id = $1 ORDER BY id DESC LIMIT 1`,
+      [tid]
+    );
+    if (lastWd.rows.length > 0) {
+      const nextAt = new Date(lastWd.rows[0].created_at).getTime() + 24 * 60 * 60 * 1000;
+      if (Date.now() < nextAt) {
+        const remSec = Math.ceil((nextAt - Date.now()) / 1000);
+        const h = Math.floor(remSec / 3600);
+        const m = Math.floor((remSec % 3600) / 60);
+        await client.query('ROLLBACK');
+        const data = await buildBootstrapPayload(tid);
+        return res.status(429).json({
+          ok: false,
+          message: `1 withdrawal per day limit. Next withdrawal in ${h}h ${m}m.`,
+          data,
+        });
+      }
+    }
     if (Number(u.stbx_balance) < amountStbx) {
       await client.query('ROLLBACK');
       const data = await buildBootstrapPayload(tid);
@@ -820,6 +848,25 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
           disable_web_page_preview: true,
         }),
       }).catch((e) => console.warn('Admin withdraw notify failed:', e.message));
+    }
+
+    // Notify the user directly via Telegram Bot when auto-approved
+    if (isAutoApproved && process.env.TELEGRAM_BOT_TOKEN) {
+      const userMsg =
+        `✅ <b>Your Withdrawal Has Been Approved &amp; Processed!</b>\n\n` +
+        `💎 <b>Amount:</b> <b>${gramOut.toFixed(4)} TON</b> (<i>Tonkeeper</i>)\n` +
+        `👛 <b>Wallet:</b> <code>${wallet}</code>\n\n` +
+        `Thank you for playing <b>STARBX EARN</b>!`;
+      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: tid,
+          text: userMsg,
+          parse_mode: 'HTML',
+          disable_web_page_preview: true,
+        }),
+      }).catch((e) => console.warn('User auto-payout DM failed:', e.message));
     }
 
     const data = await buildBootstrapPayload(tid);
