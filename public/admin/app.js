@@ -363,13 +363,6 @@ async function renderOverview() {
     html += cardKpi('Total GRAM', s.total_gram, 'Across all users', 'coins', 'blue');
     html += cardKpi('Deposited GRAM', s.total_deposited_gram, 'External deposits', 'wallet', 'cyan');
     html += '</div>';
-    const tr = d.treasury || {};
-    html += '<div class="grid g-4">';
-    html += cardKpi('Hot Wallet (Auto)', tr.hot_ton != null ? tr.hot_ton.toFixed(4) + ' TON' : '—', 'Auto-payouts <= 20 STBX', 'wallet', 'cyan');
-    html += cardKpi('Official Treasury', tr.official_ton != null ? tr.official_ton.toFixed(4) + ' TON' : '—', 'Receiving wallet', 'coins', 'emerald');
-    html += cardKpi('Paid Today', ((w.paid_today_gram || 0)).toFixed(4) + ' TON', 'Yesterday: ' + ((w.paid_yesterday_gram || 0)).toFixed(4) + ' TON', 'trending-up', 'gold');
-    html += cardKpi('Total Paid Out', ((w.paid_gram || 0)).toFixed(4) + ' TON', (w.paid_count || 0) + ' completed payouts', 'withdrawals', 'pink');
-    html += '</div>';
     html += '<div class="grid g-3">';
     html += cardKpi('Active Boost Plans', p.active_plans, 'Total sold: ' + (p.total_plans_sold || 0), 'layers', 'violet');
     html += cardKpi('Plans Revenue', p.plans_revenue_ton, 'Sum of plan prices', 'trending-up', 'gold');
