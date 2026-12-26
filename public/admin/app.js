@@ -355,6 +355,16 @@ async function renderOverview() {
     html += cardKpi('Paid Today', ((w.paid_today_gram || 0)).toFixed(4) + ' TON', 'Yesterday: ' + ((w.paid_yesterday_gram || 0)).toFixed(4) + ' TON', 'trending-up', 'gold');
     html += cardKpi('Total Paid Out', ((w.paid_gram || 0)).toFixed(4) + ' TON', (w.paid_count || 0) + ' completed payouts', 'withdrawals', 'pink');
     html += '</div>';
+    if (tr.hot_wallet) {
+      const tonkeeperUrl = 'https://app.tonkeeper.com/transfer/' + encodeURIComponent(tr.hot_wallet);
+      html += '<div class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;">' +
+        '<div style="min-width:0;"><div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#f0abfc;">Auto-Payout Hot Wallet</div>' +
+        '<div class="mono" style="font-size:12.5px;color:#fff;word-break:break-all;">' + esc(tr.hot_wallet) + '</div></div>' +
+        '<div style="display:flex;gap:8px;flex-shrink:0;">' +
+        '<button type="button" class="btn btn-sm btn-ghost" onclick="copyText(\'' + esc(tr.hot_wallet) + '\')">Copy Address</button>' +
+        '<a class="btn btn-sm btn-gold" href="' + tonkeeperUrl + '" target="_blank" rel="noopener">Load TON</a>' +
+        '</div></div>';
+    }
     html += '<div class="grid g-3">';
     html += cardKpi('Total Users', s.total_users, 'New today: ' + (s.new_today || 0), 'users', 'gold');
     html += cardKpi('Verified Users', s.verified_users, 'Banned: ' + (s.banned_users || 0), 'user-check', 'emerald');
