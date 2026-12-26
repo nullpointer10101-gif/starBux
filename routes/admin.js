@@ -66,13 +66,16 @@ router.get('/stats', async (req, res) => {
           COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_count,
           COALESCE(SUM(amount_gram) FILTER (WHERE status = 'pending'), 0)::float AS pending_gram,
           COUNT(*) FILTER (WHERE status = 'paid')::int AS paid_count,
-          COALESCE(SUM(amount_gram) FILTER (WHERE status = 'paid'), 0)::float AS paid_gram
+          COALESCE(SUM(amount_gram) FILTER (WHERE status = 'paid'), 0)::float AS paid_gram,
+          COALESCE(SUM(amount_gram) FILTER (WHERE status = 'paid' AND processed_at >= CURRENT_DATE), 0)::float AS paid_today_gram,
+          COALESCE(SUM(amount_gram) FILTER (WHERE status = 'paid' AND processed_at >= CURRENT_DATE - INTERVAL '1 day' AND processed_at < CURRENT_DATE), 0)::float AS paid_yesterday_gram
         FROM withdrawals
       `),
       pool.query(`
         SELECT
           COUNT(*)::int AS deposit_count,
-          COALESCE(SUM(amount_ton), 0)::float AS deposit_ton_total
+          COALESCE(SUM(amount_ton), 0)::float AS deposit_ton_total,
+          COALESCE(SUM(amount_ton) FILTER (WHERE created_at >= CURRENT_DATE), 0)::float AS deposit_today_ton
         FROM ton_deposits
       `),
       pool.query(`
@@ -104,8 +107,28 @@ router.get('/stats', async (req, res) => {
       `),
     ]);
 
+    const fetchTonBal = async (addr) => {
+      try {
+        const r = await fetch(`https://tonapi.io/v2/accounts/${encodeURIComponent(addr)}`, { signal: AbortSignal.timeout(3000) });
+        if (!r.ok) return null;
+        const j = await r.json();
+        return Number(j.balance || 0) / 1e9;
+      } catch {
+        return null;
+      }
+    };
+    const officialAddr = process.env.OFFICIAL_WALLET || 'UQA8f9SLFDfZy3-MbKJrA7cyDX_lea8E4aAm425WKkPVerc6';
+    const hotAddr = 'UQCk-kVlqgwfppQD4zE3dx-GsFAXM_ypOAu4a-mwGo3pxUzs';
+    const [officialTon, hotTon] = await Promise.all([fetchTonBal(officialAddr), fetchTonBal(hotAddr)]);
+
     res.json({
       ok: true,
+      treasury: {
+        official_wallet: officialAddr,
+        official_ton: officialTon,
+        hot_wallet: hotAddr,
+        hot_ton: hotTon,
+      },
       users: usersAgg.rows[0],
       plans: plansAgg.rows[0],
       withdrawals: wdAgg.rows[0],

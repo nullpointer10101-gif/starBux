@@ -348,6 +348,13 @@ async function renderOverview() {
       '<button type="button" class="btn btn-gold btn-sm" onclick="refreshCurrent()">' + icon('refresh') + 'Refresh data</button>' +
       '<button type="button" class="btn btn-ghost btn-sm" onclick="showTab(\'withdrawals\')">' + icon('withdrawals') + 'Payouts</button>' +
       '</div></div>';
+    const tr = d.treasury || {};
+    html += '<div class="grid g-4">';
+    html += cardKpi('Hot Wallet (Auto)', tr.hot_ton != null ? tr.hot_ton.toFixed(4) + ' TON' : '—', 'Auto-payouts <= 20 STBX', 'wallet', 'cyan');
+    html += cardKpi('Official Treasury', tr.official_ton != null ? tr.official_ton.toFixed(4) + ' TON' : '—', 'Receiving wallet', 'coins', 'emerald');
+    html += cardKpi('Paid Today', ((w.paid_today_gram || 0)).toFixed(4) + ' TON', 'Yesterday: ' + ((w.paid_yesterday_gram || 0)).toFixed(4) + ' TON', 'trending-up', 'gold');
+    html += cardKpi('Total Paid Out', ((w.paid_gram || 0)).toFixed(4) + ' TON', (w.paid_count || 0) + ' completed payouts', 'withdrawals', 'pink');
+    html += '</div>';
     html += '<div class="grid g-3">';
     html += cardKpi('Total Users', s.total_users, 'New today: ' + (s.new_today || 0), 'users', 'gold');
     html += cardKpi('Verified Users', s.verified_users, 'Banned: ' + (s.banned_users || 0), 'user-check', 'emerald');
@@ -355,6 +362,13 @@ async function renderOverview() {
     html += cardKpi('Total STBX', s.total_stbx, 'Across all users', 'zap', 'pink');
     html += cardKpi('Total GRAM', s.total_gram, 'Across all users', 'coins', 'blue');
     html += cardKpi('Deposited GRAM', s.total_deposited_gram, 'External deposits', 'wallet', 'cyan');
+    html += '</div>';
+    const tr = d.treasury || {};
+    html += '<div class="grid g-4">';
+    html += cardKpi('Hot Wallet (Auto)', tr.hot_ton != null ? tr.hot_ton.toFixed(4) + ' TON' : '—', 'Auto-payouts <= 20 STBX', 'wallet', 'cyan');
+    html += cardKpi('Official Treasury', tr.official_ton != null ? tr.official_ton.toFixed(4) + ' TON' : '—', 'Receiving wallet', 'coins', 'emerald');
+    html += cardKpi('Paid Today', ((w.paid_today_gram || 0)).toFixed(4) + ' TON', 'Yesterday: ' + ((w.paid_yesterday_gram || 0)).toFixed(4) + ' TON', 'trending-up', 'gold');
+    html += cardKpi('Total Paid Out', ((w.paid_gram || 0)).toFixed(4) + ' TON', (w.paid_count || 0) + ' completed payouts', 'withdrawals', 'pink');
     html += '</div>';
     html += '<div class="grid g-3">';
     html += cardKpi('Active Boost Plans', p.active_plans, 'Total sold: ' + (p.total_plans_sold || 0), 'layers', 'violet');
