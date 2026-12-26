@@ -772,19 +772,66 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
       return res.status(400).json({ ok: false, message: 'Insufficient STBX balance', data });
     }
     const gramOut = roundGram((amountStbx * cfg.stbx_usd_price) / cfg.ton_usd_price);
+    const isAutoApproved = amountStbx <= 20;
     await client.query(`UPDATE users SET stbx_balance = stbx_balance - $2, wallet_address = $3 WHERE telegram_id = $1`, [tid, amountStbx, wallet]);
     const wd = await client.query(
-      `INSERT INTO withdrawals (telegram_id, amount_gram, amount_stbx, wallet_address) VALUES ($1,$2,$3,$4) RETURNING *`,
-      [tid, gramOut, amountStbx, wallet]
+      `INSERT INTO withdrawals (telegram_id, amount_gram, amount_stbx, wallet_address, status, admin_note, processed_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [
+        tid,
+        gramOut,
+        amountStbx,
+        wallet,
+        isAutoApproved ? 'paid' : 'pending',
+        isAutoApproved ? 'Auto-approved (<= 20 STBX)' : null,
+        isAutoApproved ? new Date() : null,
+      ]
     );
     await client.query(
       `INSERT INTO activity_log (telegram_id, title, type, delta_stbx, delta_gram) VALUES ($1,$2,'withdraw',$3,0)`,
-      [tid, `Payout Queued · ${wallet.slice(0, 6)}...${wallet.slice(-4)}`, -amountStbx]
+      [
+        tid,
+        isAutoApproved
+          ? `Withdrawal Paid (${gramOut.toFixed(4)} TON)`
+          : `Payout Queued · ${wallet.slice(0, 6)}...${wallet.slice(-4)}`,
+        -amountStbx,
+      ]
     );
     await client.query('COMMIT');
 
+    // Notify Admin Telegram ID about withdrawal request (auto-approved or pending)
+    const adminTgId = process.env.ADMIN_TELEGRAM_ID || cfg.admin_telegram_id;
+    if (adminTgId && process.env.TELEGRAM_BOT_TOKEN) {
+      const uname = req.tgUser?.username ? `@${req.tgUser.username}` : (req.tgUser?.first_name || 'User');
+      const adminMsg =
+        `${isAutoApproved ? '⚡ <b>AUTO-APPROVED WITHDRAWAL (≤ 20 STBX)</b>' : '🔔 <b>NEW WITHDRAWAL REQUEST (MANUAL)</b>'}\n\n` +
+        `👤 <b>User:</b> ${uname} (<code>${tid}</code>)\n` +
+        `🪙 <b>STBX:</b> <b>${amountStbx} STBX</b>\n` +
+        `💎 <b>TON/GRAM:</b> <b>${gramOut} TON</b>\n` +
+        `👛 <b>Wallet:</b> <code>${wallet}</code>\n` +
+        `🆔 <b>Request ID:</b> #${wd.rows[0]?.id || ''}`;
+      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: adminTgId,
+          text: adminMsg,
+          parse_mode: 'HTML',
+          disable_web_page_preview: true,
+        }),
+      }).catch((e) => console.warn('Admin withdraw notify failed:', e.message));
+    }
+
     const data = await buildBootstrapPayload(tid);
-    res.json({ ok: true, amount_stbx: amountStbx, amount_gram: gramOut, withdrawal: wd.rows[0], message: 'Auto-paid within 30 mins', data });
+    res.json({
+      ok: true,
+      auto_approved: isAutoApproved,
+      amount_stbx: amountStbx,
+      amount_gram: gramOut,
+      withdrawal: wd.rows[0],
+      message: isAutoApproved ? 'Instant payout approved!' : 'Auto-paid within 30 mins',
+      data,
+    });
   } catch (err) {
     await client.query('ROLLBACK');
     res.status(500).json({ ok: false, message: err.message });
@@ -863,12 +910,12 @@ app.post('/api/check-deposit', requireTelegramUser, async (req, res) => {
   const purpose = String(req.body?.purpose || 'deposit'); // 'deposit' | 'verify' | 'plan'
   const planKey = String(req.body?.plan_key || '').trim();
   const cfg = getConfig();
-  const expectedMemo =
+  const expectedMemos =
     purpose === 'plan' && planKey
-      ? `PLAN_${planKey}_${tid}`
+      ? [`STARBOX_PLAN_${planKey}_${tid}`, `PLAN_${planKey}_${tid}`]
       : purpose === 'verify'
-        ? `VERIFY_${tid}`
-        : `DEP_${tid}`;
+        ? [`STARBOX_VERIFY_${tid}`, `VERIFY_${tid}`]
+        : [`STARBOX_DEP_${tid}`, `DEP_${tid}`];
 
   try {
     const chain = await fetchIncomingTonTransfers(cfg.official_wallet);
@@ -884,8 +931,8 @@ app.post('/api/check-deposit', requireTelegramUser, async (req, res) => {
     let matchedTx = null;
     for (const tx of chain.transfers) {
       if (
-        tx.memo === expectedMemo ||
-        (purpose === 'verify' && tx.memo === `DEP_${tid}` && tx.amountTon >= 0.049)
+        expectedMemos.includes(tx.memo) ||
+        (purpose === 'verify' && (tx.memo === `STARBOX_DEP_${tid}` || tx.memo === `DEP_${tid}`) && tx.amountTon >= 0.049)
       ) {
         matchedTx = tx;
         break;

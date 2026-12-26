@@ -329,13 +329,14 @@ router.post('/withdrawals/:id/action', async (req, res) => {
       try {
         const state = await getDynamicState();
         const payoutCh = (state.settings.payout_channel_username || 'starbxpayouts').replace(/^@/, '');
-        const [uRes, refRes, wdCountRes] = await Promise.all([
-          pool.query('SELECT username, has_game_pass FROM users WHERE telegram_id = $1', [w.telegram_id]),
+        const [uRes, planRes, refRes, wdCountRes] = await Promise.all([
+          pool.query('SELECT username FROM users WHERE telegram_id = $1', [w.telegram_id]),
+          pool.query("SELECT p.name FROM user_boost_plans ubp JOIN boost_plans_catalog p ON p.key = ubp.plan_key WHERE ubp.telegram_id = $1 AND ubp.status = 'active' AND ubp.expires_at > NOW() ORDER BY ubp.expires_at DESC LIMIT 1", [w.telegram_id]),
           pool.query('SELECT COUNT(*)::int AS cnt FROM users WHERE referred_by = $1 AND is_verified = TRUE', [w.telegram_id]),
           pool.query("SELECT COUNT(*)::int AS cnt FROM withdrawals WHERE telegram_id = $1 AND status = 'paid'", [w.telegram_id]),
         ]);
         const uname = uRes.rows[0]?.username ? `@${uRes.rows[0].username}` : `<code>${String(w.telegram_id).slice(0, 3)}***${String(w.telegram_id).slice(-2)}</code>`;
-        const tier = uRes.rows[0]?.has_game_pass ? 'VIP Pass' : 'Standard';
+        const tier = planRes.rows[0]?.name || 'Free';
         const validRefs = Number(refRes.rows[0]?.cnt || 0);
         const payoutNum = Number(wdCountRes.rows[0]?.cnt || 1);
         const maskedWallet = `${String(w.wallet_address).slice(0, 8)}...${String(w.wallet_address).slice(-6)}`;
