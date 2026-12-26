@@ -858,7 +858,7 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
       }).catch((e) => console.warn('Admin withdraw notify failed:', e.message));
     }
 
-    // Notify the user directly via Telegram Bot when auto-approved
+    // Notify the user directly via Telegram Bot when auto-approved + post to @starbxpayouts
     if (isAutoApproved && process.env.TELEGRAM_BOT_TOKEN) {
       const userMsg =
         `✅ <b>Your Withdrawal Has Been Approved &amp; Processed!</b>\n\n` +
@@ -875,6 +875,59 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
           disable_web_page_preview: true,
         }),
       }).catch((e) => console.warn('User auto-payout DM failed:', e.message));
+
+      // Post payout proof to @starbxpayouts
+      (async () => {
+        try {
+          const payoutCh = (cfg.payout_channel_username || 'starbxpayouts').replace(/^@/, '');
+          const [planRes, refRes, wdCountRes] = await Promise.all([
+            pool.query("SELECT p.name FROM user_boost_plans ubp JOIN boost_plans_catalog p ON p.key = ubp.plan_key WHERE ubp.telegram_id = $1 AND ubp.status = 'active' AND ubp.expires_at > NOW() ORDER BY ubp.expires_at DESC LIMIT 1", [tid]),
+            pool.query('SELECT COUNT(*)::int AS cnt FROM users WHERE referred_by = $1 AND is_verified = TRUE', [tid]),
+            pool.query("SELECT COUNT(*)::int AS cnt FROM withdrawals WHERE telegram_id = $1 AND status = 'paid'", [tid]),
+          ]);
+          const uname = req.tgUser?.username ? `@${req.tgUser.username}` : `<code>${String(tid).slice(0, 3)}***${String(tid).slice(-2)}</code>`;
+          const tier = planRes.rows[0]?.name || 'Free';
+          const validRefs = Number(refRes.rows[0]?.cnt || 0);
+          const payoutNum = Number(wdCountRes.rows[0]?.cnt || 1);
+          const maskedWallet = `${String(wallet).slice(0, 8)}...${String(wallet).slice(-6)}`;
+          const paidTime = new Date().toLocaleString('en-GB', {
+            day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', hour12: false,
+          }) + ' UTC';
+          const botUsername = (cfg.bot_username || 'starboxnftbot').replace(/^@/, '');
+          const text =
+            `💎 <b>${gramOut.toFixed(4)} TON PAID ON TON</b> ✅\n` +
+            `━━━━━━━━━━━━━━━━━━\n` +
+            `👤 <b>User:</b> ${uname}\n` +
+            `🏷 <b>Tier:</b> ${tier}\n` +
+            `👥 <b>Valid Refs:</b> ${validRefs}\n` +
+            `📊 <b>TON Payout:</b> #${payoutNum}${payoutNum === 1 ? ' (First TON Payout)' : ''}\n` +
+            `🏦 <b>Wallet:</b> <code>${maskedWallet}</code>\n` +
+            `🕒 <b>Time:</b> ${paidTime}`;
+          const buttons = [{ text: 'Open @' + botUsername, url: `https://t.me/${botUsername}?start=payout` }];
+          const fs = require('fs');
+          const imgPath = path.join(__dirname, 'public/payout-card.jpg');
+          let photoJson = { ok: false };
+          if (fs.existsSync(imgPath)) {
+            const form = new FormData();
+            form.append('chat_id', `@${payoutCh}`);
+            form.append('photo', new Blob([fs.readFileSync(imgPath)], { type: 'image/jpeg' }), 'payout-card.jpg');
+            form.append('caption', text);
+            form.append('parse_mode', 'HTML');
+            form.append('reply_markup', JSON.stringify({ inline_keyboard: [buttons] }));
+            const photoRes = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+            photoJson = await photoRes.json().catch(() => ({}));
+          }
+          if (!photoJson.ok) {
+            await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ chat_id: `@${payoutCh}`, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: { inline_keyboard: [buttons] } }),
+            });
+          }
+        } catch (e) {
+          console.warn('Auto-payout channel post failed:', e.message);
+        }
+      })();
     }
 
     const data = await buildBootstrapPayload(tid);
