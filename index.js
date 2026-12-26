@@ -142,7 +142,6 @@ async function buildBootstrapPayload(telegramId) {
     [telegramId]
   );
 
-  const [tasksRes, claimsRes, runsRes, friendsStatsRes, friendsRes, activityRes, activePlansRes] = await Promise.all([
   const [tasksRes, claimsRes, runsRes, friendsStatsRes, friendsRes, activityRes, activePlansRes, lastWdRes] = await Promise.all([
     pool.query(
       `SELECT t.*, (SELECT COUNT(*)::int FROM task_claims c WHERE c.task_id = t.id) AS claim_count
@@ -179,7 +178,7 @@ async function buildBootstrapPayload(telegramId) {
       [telegramId]
     ),
     pool.query(
-      `SELECT created_at FROM withdrawals WHERE telegram_id = $1 ORDER BY id DESC LIMIT 1`,
+      `SELECT requested_at FROM withdrawals WHERE telegram_id = $1 ORDER BY id DESC LIMIT 1`,
       [telegramId]
     ),
   ]);
@@ -778,11 +777,11 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
       return res.status(403).json({ ok: false, message: `Complete one-time ${cfg.verify_ton_amount} TON wallet verification first.`, data });
     }
     const lastWd = await client.query(
-      `SELECT created_at FROM withdrawals WHERE telegram_id = $1 ORDER BY id DESC LIMIT 1`,
+      `SELECT requested_at FROM withdrawals WHERE telegram_id = $1 ORDER BY id DESC LIMIT 1`,
       [tid]
     );
     if (lastWd.rows.length > 0) {
-      const nextAt = new Date(lastWd.rows[0].created_at).getTime() + 24 * 60 * 60 * 1000;
+      const nextAt = new Date(lastWd.rows[0].requested_at).getTime() + 24 * 60 * 60 * 1000;
       if (Date.now() < nextAt) {
         const remSec = Math.ceil((nextAt - Date.now()) / 1000);
         const h = Math.floor(remSec / 3600);
