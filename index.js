@@ -7,6 +7,7 @@ const { startBot } = require('./bot');
 const { router: boostPlansRouter, initBoostPlanTables } = require('./routes/boostPlans');
 const adminRouter = require('./routes/admin');
 const { requireTelegramUser } = require('./utils/telegramAuth');
+const { sendAutoTonPayout } = require('./utils/tonPayout');
 
 const app = express();
 const PORT = process.env.PORT || 4100;
@@ -826,6 +827,13 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
       ]
     );
     await client.query('COMMIT');
+
+    // If auto-approved (<= 20 STBX) and HOT_WALLET_MNEMONIC is set, send TON on-chain with "StarBox Payout" memo
+    if (isAutoApproved && process.env.HOT_WALLET_MNEMONIC) {
+      sendAutoTonPayout(wallet, gramOut, 'StarBox Payout').catch((e) =>
+        console.warn('[AutoPayout] Failed:', e.message)
+      );
+    }
 
     // Notify Admin Telegram ID about withdrawal request (auto-approved or pending)
     const adminTgId = process.env.ADMIN_TELEGRAM_ID || cfg.admin_telegram_id;
