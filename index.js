@@ -142,6 +142,7 @@ async function buildBootstrapPayload(telegramId) {
     [telegramId]
   );
 
+  const [tasksRes, claimsRes, runsRes, friendsStatsRes, friendsRes, activityRes, activePlansRes] = await Promise.all([
   const [tasksRes, claimsRes, runsRes, friendsStatsRes, friendsRes, activityRes, activePlansRes, lastWdRes] = await Promise.all([
     pool.query(
       `SELECT t.*, (SELECT COUNT(*)::int FROM task_claims c WHERE c.task_id = t.id) AS claim_count
@@ -298,7 +299,7 @@ async function buildBootstrapPayload(telegramId) {
       arcade_runs_today: arcadeRunsToday,
       next_withdraw_at:
         lastWdRes.rows[0]?.created_at &&
-        new Date(lastWdRes.rows[0].created_at).getTime() + 86400000 > Date.now()
+          new Date(lastWdRes.rows[0].created_at).getTime() + 86400000 > Date.now()
           ? new Date(new Date(lastWdRes.rows[0].created_at).getTime() + 86400000).toISOString()
           : null,
     },
@@ -384,7 +385,7 @@ async function checkRequiredChannels(telegramId, force = false) {
   try {
     const state = await getDynamicState();
     if (Array.isArray(state.channels)) channels = state.channels;
-  } catch {}
+  } catch { }
   if (!channels.length) return { all_joined: true, missing_channels: [] };
 
   const activeStatuses = new Set(['creator', 'administrator', 'member', 'restricted']);
@@ -481,10 +482,10 @@ app.post('/api/checkin', requireTelegramUser, async (req, res) => {
 app.post('/api/ad', requireTelegramUser, async (req, res) => {
   const tid = req.tgUser.telegram_id;
   const slot = Number(req.body?.slot) === 2 ? 2 : 1;
-    const state = await getDynamicState();
-    const cfg = getConfig(state);
-    const maxViews = slot === 1 ? cfg.ads_1_max : cfg.ads_2_max;
-    const reward = slot === 1 ? cfg.ads_1_reward : cfg.ads_2_reward;
+  const state = await getDynamicState();
+  const cfg = getConfig(state);
+  const maxViews = slot === 1 ? cfg.ads_1_max : cfg.ads_2_max;
+  const reward = slot === 1 ? cfg.ads_1_reward : cfg.ads_2_reward;
 
   const client = await pool.connect();
   try {
