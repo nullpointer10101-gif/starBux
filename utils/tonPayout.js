@@ -18,7 +18,17 @@ async function sendAutoTonPayout(toAddress, amountTon, comment = 'StarBox Payout
     });
 
     const contract = client.open(wallet);
-    const seqno = await contract.getSeqno();
+    let seqno = 0;
+    try {
+      seqno = await contract.getSeqno();
+    } catch (e) {
+      if (String(e.message).includes('429')) {
+        await new Promise((r) => setTimeout(r, 1500));
+        seqno = await contract.getSeqno();
+      } else {
+        throw e;
+      }
+    }
 
     await contract.sendTransfer({
       seqno,
