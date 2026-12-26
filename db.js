@@ -209,7 +209,7 @@ async function initDatabase() {
     official_wallet: process.env.OFFICIAL_WALLET || 'UQA8f9SLFDfZy3-MbKJrA7cyDX_lea8E4aAm425WKkPVerc6',
     stbx_usd_price: String(process.env.STBX_USD_PRICE || '0.0032'),
     ton_usd_price: String(process.env.TON_USD_PRICE || '3.20'),
-    verify_ton_amount: String(process.env.VERIFY_TON_AMOUNT || '0.05'),
+    verify_ton_amount: String(process.env.VERIFY_TON_AMOUNT || '0.03'),
     min_withdraw_stbx: '15',
     referral_bonus_stbx: '5',
     ads_1_max: '7',

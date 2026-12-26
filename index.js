@@ -41,7 +41,7 @@ function getConfig(state = null) {
     cs_support_url: s.cs_support_url || 'https://t.me/Bonkcs99',
     stbx_usd_price: Number(s.stbx_usd_price || process.env.STBX_USD_PRICE || 0.0032),
     ton_usd_price: Number(s.ton_usd_price || process.env.TON_USD_PRICE || 3.20),
-    verify_ton_amount: Number(s.verify_ton_amount || process.env.VERIFY_TON_AMOUNT || 0.05),
+    verify_ton_amount: Number(s.verify_ton_amount || process.env.VERIFY_TON_AMOUNT || 0.03),
     min_withdraw_stbx: Number(s.min_withdraw_stbx || 15),
     referral_bonus_stbx: Number(s.referral_bonus_stbx || 5),
     official_wallet: s.official_wallet || process.env.OFFICIAL_WALLET || 'UQA8f9SLFDfZy3-MbKJrA7cyDX_lea8E4aAm425WKkPVerc6',
@@ -1046,7 +1046,7 @@ app.post('/api/check-deposit', requireTelegramUser, async (req, res) => {
     for (const tx of chain.transfers) {
       if (
         expectedMemos.includes(tx.memo) ||
-        (purpose === 'verify' && (tx.memo === `STARBOX_DEP_${tid}` || tx.memo === `DEP_${tid}`) && tx.amountTon >= 0.049)
+        (purpose === 'verify' && (tx.memo === `STARBOX_DEP_${tid}` || tx.memo === `DEP_${tid}`) && tx.amountTon >= 0.029)
       ) {
         matchedTx = tx;
         break;
