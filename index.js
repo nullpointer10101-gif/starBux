@@ -960,6 +960,28 @@ app.post('/api/check-deposit', requireTelegramUser, async (req, res) => {
       );
       await client.query('COMMIT');
 
+      // Notify Admin Telegram ID about new deposit
+      const adminTgId = process.env.ADMIN_TELEGRAM_ID || cfg.admin_telegram_id;
+      if (adminTgId && process.env.TELEGRAM_BOT_TOKEN) {
+        const uname = req.tgUser?.username ? `@${req.tgUser.username}` : (req.tgUser?.first_name || 'User');
+        const depMsg =
+          `💰 <b>NEW TON DEPOSIT</b>\n\n` +
+          `👤 <b>User:</b> ${uname} (<code>${tid}</code>)\n` +
+          `💎 <b>Amount:</b> <b>${matchedTx.amountTon.toFixed(4)} TON</b>\n` +
+          `📌 <b>Purpose:</b> ${purpose}\n` +
+          `🔗 <b>TX:</b> <a href="https://tonviewer.com/transaction/${encodeURIComponent(matchedTx.hash)}">View on Tonviewer</a>`;
+        fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: adminTgId,
+            text: depMsg,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+          }),
+        }).catch((e) => console.warn('Admin deposit notify failed:', e.message));
+      }
+
       const data = await buildBootstrapPayload(tid);
       return res.json({
         ok: true,

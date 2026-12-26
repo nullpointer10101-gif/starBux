@@ -271,7 +271,10 @@ router.get('/withdrawals', async (req, res) => {
 router.post('/withdrawals/:id/action', async (req, res) => {
   const id = Number(req.params.id);
   const action = String(req.body?.action || ''); // 'paid' | 'reject'
-  const txHash = String(req.body?.tx_hash || '').trim();
+  let txHash = String(req.body?.tx_hash || '').trim();
+  if (txHash.includes('/transaction/')) {
+    txHash = txHash.split('/transaction/').pop().split(/[?#]/)[0].trim();
+  }
   const note = String(req.body?.admin_note || '').trim();
   const postProof = req.body?.post_proof !== false;
 
@@ -326,8 +329,16 @@ router.post('/withdrawals/:id/action', async (req, res) => {
       try {
         const state = await getDynamicState();
         const payoutCh = (state.settings.payout_channel_username || 'starbxpayouts').replace(/^@/, '');
-        const uRes = await pool.query('SELECT username FROM users WHERE telegram_id = $1', [w.telegram_id]);
+        const [uRes, refRes, wdCountRes] = await Promise.all([
+          pool.query('SELECT username, has_game_pass FROM users WHERE telegram_id = $1', [w.telegram_id]),
+          pool.query('SELECT COUNT(*)::int AS cnt FROM users WHERE referred_by = $1 AND is_verified = TRUE', [w.telegram_id]),
+          pool.query("SELECT COUNT(*)::int AS cnt FROM withdrawals WHERE telegram_id = $1 AND status = 'paid'", [w.telegram_id]),
+        ]);
         const uname = uRes.rows[0]?.username ? `@${uRes.rows[0].username}` : `<code>${String(w.telegram_id).slice(0, 3)}***${String(w.telegram_id).slice(-2)}</code>`;
+        const tier = uRes.rows[0]?.has_game_pass ? 'VIP Pass' : 'Standard';
+        const validRefs = Number(refRes.rows[0]?.cnt || 0);
+        const payoutNum = Number(wdCountRes.rows[0]?.cnt || 1);
+        const maskedWallet = `${String(w.wallet_address).slice(0, 8)}...${String(w.wallet_address).slice(-6)}`;
         const paidTime = new Date(w.processed_at || Date.now()).toLocaleString('en-GB', {
           day: '2-digit',
           month: 'short',
@@ -337,14 +348,17 @@ router.post('/withdrawals/:id/action', async (req, res) => {
           timeZone: 'UTC',
           hour12: false,
         }) + ' UTC';
-        const txLine = txHash ? `\n<b>TX:</b> <a href="https://tonviewer.com/transaction/${encodeURIComponent(txHash)}">View on Tonviewer</a>` : '';
+        const txLine = txHash ? `\n🔗 <a href="https://tonviewer.com/transaction/${encodeURIComponent(txHash)}">Verify on Tonviewer →</a>` : '';
         const botUsername = (state.settings.bot_username || 'starboxnftbot').replace(/^@/, '');
         const text =
-          `✅ <b>${Number(w.amount_gram).toFixed(4)} TON Received</b>\n\n` +
-          `<b>User:</b> ${uname}\n` +
-          `<b>Wallet:</b> <code>${String(w.wallet_address)}</code>\n` +
-          `<b>Time:</b> ${paidTime}\n` +
-          `<b>Network:</b> TON Mainnet` +
+          `💎 <b>${Number(w.amount_gram).toFixed(4)} TON PAID ON TON</b> ✅\n` +
+          `━━━━━━━━━━━━━━━━━━\n` +
+          `👤 <b>User:</b> ${uname}\n` +
+          `🏷 <b>Tier:</b> ${tier}\n` +
+          `👥 <b>Valid Refs:</b> ${validRefs}\n` +
+          `📊 <b>TON Payout:</b> #${payoutNum}${payoutNum === 1 ? ' (First TON Payout)' : ''}\n` +
+          `🏦 <b>Wallet:</b> <code>${maskedWallet}</code>\n` +
+          `🕒 <b>Time:</b> ${paidTime}` +
           txLine;
         const buttons = [
           { text: 'Open @' + botUsername, url: `https://t.me/${botUsername}?start=payout` },
