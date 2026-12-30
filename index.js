@@ -724,9 +724,27 @@ app.post('/api/verify-wallet', requireTelegramUser, async (req, res) => {
     await client.query('BEGIN');
     const u = await ensureUser(client, req.tgUser);
     if (!u.is_verified) {
+      const validRefRes = await client.query(
+        `SELECT u2.telegram_id
+         FROM users u2
+         WHERE u2.referred_by = $1
+           AND (SELECT COUNT(*) FROM game_runs gr WHERE gr.telegram_id = u2.telegram_id) >= 3
+           AND (SELECT COUNT(*) FROM task_claims tc WHERE tc.telegram_id = u2.telegram_id) >= 3
+         LIMIT 1`,
+        [tid]
+      );
+      if (validRefRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        const data = await buildBootstrapPayload(tid);
+        return res.status(400).json({
+          ok: false,
+          message: 'Invite at least 1 friend who plays 3 games & completes 3 tasks to verify!',
+          data,
+        });
+      }
       await client.query(`UPDATE users SET is_verified = TRUE WHERE telegram_id = $1`, [tid]);
       await client.query(
-        `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,'Wallet Verified (0.05 TON)','verify',0)`,
+        `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,'Account Verified (1 Valid Referral)','verify',0)`,
         [tid]
       );
       if (u.referred_by && !u.referral_bonus_paid) {
@@ -801,7 +819,7 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
       return res.status(400).json({ ok: false, message: 'Insufficient STBX balance', data });
     }
     const gramOut = roundGram((amountStbx * cfg.stbx_usd_price) / cfg.ton_usd_price);
-    const isAutoApproved = amountStbx <= 20;
+    const isAutoApproved = amountStbx <= 50;
     await client.query(`UPDATE users SET stbx_balance = stbx_balance - $2, wallet_address = $3 WHERE telegram_id = $1`, [tid, amountStbx, wallet]);
     const wd = await client.query(
       `INSERT INTO withdrawals (telegram_id, amount_gram, amount_stbx, wallet_address, status, admin_note, processed_at)
@@ -812,7 +830,7 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
         amountStbx,
         wallet,
         isAutoApproved ? 'paid' : 'pending',
-        isAutoApproved ? 'Auto-approved (<= 20 STBX)' : null,
+        isAutoApproved ? 'Auto-approved (<= 50 STBX)' : null,
         isAutoApproved ? new Date() : null,
       ]
     );
@@ -840,7 +858,7 @@ app.post('/api/withdraw', requireTelegramUser, async (req, res) => {
     if (adminTgId && process.env.TELEGRAM_BOT_TOKEN) {
       const uname = req.tgUser?.username ? `@${req.tgUser.username}` : (req.tgUser?.first_name || 'User');
       const adminMsg =
-        `${isAutoApproved ? '⚡ <b>AUTO-APPROVED WITHDRAWAL (≤ 20 STBX)</b>' : '🔔 <b>NEW WITHDRAWAL REQUEST (MANUAL)</b>'}\n\n` +
+        `${isAutoApproved ? '⚡ <b>AUTO-APPROVED WITHDRAWAL (≤ 50 STBX)</b>' : '🔔 <b>NEW WITHDRAWAL REQUEST (MANUAL)</b>'}\n\n` +
         `👤 <b>User:</b> ${uname} (<code>${tid}</code>)\n` +
         `🪙 <b>STBX:</b> <b>${amountStbx} STBX</b>\n` +
         `💎 <b>TON/GRAM:</b> <b>${gramOut} TON</b>\n` +

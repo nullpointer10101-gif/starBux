@@ -579,7 +579,7 @@ async function renderWithdrawals() {
         (w.tx_hash || '—').slice(0, 12),
         w.admin_note || '—',
         w.status === 'pending'
-          ? { __html: '<button class="btn btn-sm btn-green" onclick="payWithdrawal(' + w.id + ',\'' + esc(walletStr) + '\',\'' + esc(w.amount_gram) + '\')">Pay</button><button class="btn btn-sm btn-red" onclick="rejectWithdrawal(' + w.id + ')">Reject</button>' }
+          ? { __html: '<button class="btn btn-sm btn-gold" onclick="sendOnChainWithdrawal(' + w.id + ')">Send On-Chain</button><button class="btn btn-sm btn-green" onclick="payWithdrawal(' + w.id + ',\'' + esc(walletStr) + '\',\'' + esc(w.amount_gram) + '\')">Pay</button><button class="btn btn-sm btn-red" onclick="rejectWithdrawal(' + w.id + ')">Reject</button>' }
           : '—'
       ];
     });
@@ -588,6 +588,16 @@ async function renderWithdrawals() {
     html += '<div class="empty">No withdrawals found.</div>';
   }
   return html;
+}
+async function sendOnChainWithdrawal(id) {
+  if (!confirm('Send TON on-chain from Hot Wallet for withdrawal #' + id + '?')) return;
+  try {
+    await api('/api/admin/withdrawals/' + id + '/send-onchain', { method: 'POST', body: '{}' });
+    toast('Sent on-chain & marked paid!');
+    refreshTab('withdrawals');
+  } catch (e) {
+    toast('Error: ' + e.message, 'err');
+  }
 }
 function payWithdrawal(id, wallet = '', amountGram = '') {
   const walletBlock = wallet

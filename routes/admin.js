@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { pool, getDynamicState, invalidateDynamicCache } = require('../db');
 const { getAdminSecret, safeEqual, signAdminToken, requireAdmin } = require('../utils/adminAuth');
+const { sendAutoTonPayout } = require('../utils/tonPayout');
 
 // Public login endpoint (Browser Web Admin — NO Telegram required)
 router.post('/login', (req, res) => {
@@ -435,6 +436,64 @@ router.post('/withdrawals/:id/action', async (req, res) => {
     }
 
     res.json({ ok: true, status: newStatus });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ ok: false, error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.post('/withdrawals/:id/send-onchain', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id)) return res.status(400).json({ ok: false, error: 'Invalid ID' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const wRes = await client.query('SELECT * FROM withdrawals WHERE id = $1 FOR UPDATE', [id]);
+    if (wRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ ok: false, error: 'Withdrawal not found' });
+    }
+    const w = wRes.rows[0];
+    if (w.status !== 'pending') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ ok: false, error: `Already marked ${w.status}` });
+    }
+    const tonRes = await sendAutoTonPayout(w.wallet_address, Number(w.amount_gram), '🎁 StarBox Payout');
+    if (!tonRes.ok) {
+      await client.query('ROLLBACK');
+      return res.status(502).json({ ok: false, error: tonRes.error || 'On-chain transfer failed' });
+    }
+    await client.query(
+      `UPDATE withdrawals SET status = 'paid', admin_note = 'Sent on-chain via Admin Panel', processed_at = NOW() WHERE id = $1`,
+      [id]
+    );
+    await client.query(
+      `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,$2,'withdraw',0)`,
+      [w.telegram_id, `Withdrawal Paid (${Number(w.amount_gram).toFixed(4)} TON)`]
+    );
+    await client.query('COMMIT');
+
+    if (process.env.TELEGRAM_BOT_TOKEN) {
+      const tonviewerUrl = `https://tonviewer.com/${encodeURIComponent(w.wallet_address)}`;
+      fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: w.telegram_id,
+          text:
+            `✅ <b>Your Withdrawal Has Been Approved &amp; Sent On-Chain!</b>\n\n` +
+            `💎 <b>Amount:</b> <b>${Number(w.amount_gram).toFixed(4)} TON</b>\n` +
+            `👛 <b>Wallet:</b> <code>${w.wallet_address}</code>\n` +
+            `🔗 <a href="${tonviewerUrl}">View Transaction on Tonviewer →</a>`,
+          parse_mode: 'HTML',
+          disable_web_page_preview: true,
+        }),
+      }).catch(() => {});
+    }
+
+    res.json({ ok: true, status: 'paid' });
   } catch (err) {
     await client.query('ROLLBACK');
     res.status(500).json({ ok: false, error: err.message });
