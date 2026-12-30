@@ -350,7 +350,7 @@ async function renderOverview() {
       '</div></div>';
     const tr = d.treasury || {};
     html += '<div class="grid g-4">';
-    html += cardKpi('Hot Wallet (Auto)', tr.hot_ton != null ? tr.hot_ton.toFixed(4) + ' TON' : '—', 'Auto-payouts <= 20 STBX', 'wallet', 'cyan');
+    html += cardKpi('Hot Wallet (Auto)', tr.hot_ton != null ? tr.hot_ton.toFixed(4) + ' TON' : '—', 'Auto-payouts <= 50 STBX', 'wallet', 'cyan');
     html += cardKpi('Official Treasury', tr.official_ton != null ? tr.official_ton.toFixed(4) + ' TON' : '—', 'Receiving wallet', 'coins', 'emerald');
     html += cardKpi('Paid Today', ((w.paid_today_gram || 0)).toFixed(4) + ' TON', 'Yesterday: ' + ((w.paid_yesterday_gram || 0)).toFixed(4) + ' TON', 'trending-up', 'gold');
     html += cardKpi('Total Paid Out', ((w.paid_gram || 0)).toFixed(4) + ' TON', (w.paid_count || 0) + ' completed payouts', 'withdrawals', 'pink');
