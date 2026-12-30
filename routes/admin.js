@@ -491,6 +491,64 @@ router.post('/withdrawals/:id/send-onchain', async (req, res) => {
           disable_web_page_preview: true,
         }),
       }).catch(() => {});
+
+      // Post payout proof to @starbxpayouts
+      try {
+        const state = await getDynamicState();
+        const payoutCh = (state.settings.payout_channel_username || 'starbxpayouts').replace(/^@/, '');
+        const [uRes, planRes, refRes, wdCountRes] = await Promise.all([
+          pool.query('SELECT username FROM users WHERE telegram_id = $1', [w.telegram_id]),
+          pool.query("SELECT p.name FROM user_boost_plans ubp JOIN boost_plans_catalog p ON p.key = ubp.plan_key WHERE ubp.telegram_id = $1 AND ubp.status = 'active' AND ubp.expires_at > NOW() ORDER BY ubp.expires_at DESC LIMIT 1", [w.telegram_id]),
+          pool.query('SELECT COUNT(*)::int AS cnt FROM users WHERE referred_by = $1 AND is_verified = TRUE', [w.telegram_id]),
+          pool.query("SELECT COUNT(*)::int AS cnt FROM withdrawals WHERE telegram_id = $1 AND status = 'paid'", [w.telegram_id]),
+        ]);
+        const uname = uRes.rows[0]?.username ? `@${uRes.rows[0].username}` : `<code>${String(w.telegram_id).slice(0, 3)}***${String(w.telegram_id).slice(-2)}</code>`;
+        const tier = planRes.rows[0]?.name || 'Free';
+        const validRefs = Number(refRes.rows[0]?.cnt || 0);
+        const payoutNum = Number(wdCountRes.rows[0]?.cnt || 1);
+        const maskedWallet = `${String(w.wallet_address).slice(0, 8)}...${String(w.wallet_address).slice(-6)}`;
+        const paidTime = new Date().toLocaleString('en-GB', {
+          day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', hour12: false,
+        }) + ' UTC';
+        const botUsername = (state.settings.bot_username || 'starboxnftbot').replace(/^@/, '');
+        const text =
+          `💎 <b>${Number(w.amount_gram).toFixed(4)} TON PAID ON TON</b> ✅\n` +
+          `━━━━━━━━━━━━━━━━━━\n` +
+          `👤 <b>User:</b> ${uname}\n` +
+          `🏷 <b>Tier:</b> ${tier}\n` +
+          `👥 <b>Valid Refs:</b> ${validRefs}\n` +
+          `📊 <b>TON Payout:</b> #${payoutNum}${payoutNum === 1 ? ' (First TON Payout)' : ''}\n` +
+          `🏦 <b>Wallet:</b> <code>${maskedWallet}</code>\n` +
+          `🕒 <b>Time:</b> ${paidTime}\n` +
+          `🔗 <a href="${tonviewerUrl}">Verify on Tonviewer →</a>`;
+        const buttons = [
+          { text: 'Open @' + botUsername, url: `https://t.me/${botUsername}?start=payout` },
+          { text: '🔗 View Transaction', url: tonviewerUrl },
+        ];
+        const fs = require('fs');
+        const path = require('path');
+        const imgPath = path.join(__dirname, '../public/payout-card.jpg');
+        let photoJson = { ok: false };
+        if (fs.existsSync(imgPath)) {
+          const form = new FormData();
+          form.append('chat_id', `@${payoutCh}`);
+          form.append('photo', new Blob([fs.readFileSync(imgPath)], { type: 'image/jpeg' }), 'payout-card.jpg');
+          form.append('caption', text);
+          form.append('parse_mode', 'HTML');
+          form.append('reply_markup', JSON.stringify({ inline_keyboard: [buttons] }));
+          const photoRes = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: 'POST', body: form });
+          photoJson = await photoRes.json().catch(() => ({}));
+        }
+        if (!photoJson.ok) {
+          await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: `@${payoutCh}`, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: { inline_keyboard: [buttons] } }),
+          });
+        }
+      } catch (e) {
+        console.warn('[Admin] Failed to post on-chain payout proof:', e.message);
+      }
     }
 
     res.json({ ok: true, status: 'paid' });
