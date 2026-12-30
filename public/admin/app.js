@@ -1048,9 +1048,9 @@ const BROADCAST_TEMPLATES = [
     msg: '👥 <b>EARN +5 STBX PER FRIEND!</b>\n\nShare your invite link and get <b>+5 STBX</b> for every friend who verifies their wallet.\n\n🚀 Unlimited referrals!',
   },
   {
-    label: '💎 Verify Wallet (0.03 TON)',
-    btn: '💎 Verify Now (0.03 TON)',
-    msg: '🎉 <b>CONGRATULATIONS! VERIFICATION DROPPED TO 0.03 TON!</b>\n\nNow you only need <b>0.03 TON</b> to verify your account fast &amp; unlock instant withdrawals.\n\n✅ Verify account → Withdraw (min <b>15 STBX</b>) fast!',
+    label: '🎉 Free Verify (1 Friend)',
+    btn: '🎉 Verify Free Now',
+    msg: '🎉 <b>FREE ACCOUNT VERIFICATION IS LIVE!</b>\n\nNo payment needed! Just invite <b>1 valid friend</b> (who plays 3 games &amp; completes 3 tasks) to verify your account &amp; unlock instant withdrawals.\n\n🎁 Plus earn <b>+5 STBX</b> bonus!',
   },
 ];
 
