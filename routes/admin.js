@@ -287,7 +287,8 @@ router.get('/withdrawals', async (req, res) => {
   const params = status !== 'all' ? [status] : [];
   try {
     const r = await pool.query(
-      `SELECT w.*, u.username, u.first_name, u.is_verified
+      `SELECT w.*, u.username, u.first_name, u.is_verified, u.created_at AS user_joined_at,
+              (SELECT MAX(w2.requested_at) FROM withdrawals w2 WHERE w2.telegram_id = w.telegram_id AND w2.id < w.id) AS last_withdrawal_at
        FROM withdrawals w
        LEFT JOIN users u ON u.telegram_id = w.telegram_id
        ${where}

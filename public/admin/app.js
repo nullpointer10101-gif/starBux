@@ -568,22 +568,24 @@ async function renderWithdrawals() {
       const walletCell = walletStr
         ? { __html: '<span class="mono">' + esc(shortWallet) + '</span> <button type="button" class="btn btn-sm btn-ghost" onclick="copyText(\'' + esc(walletStr) + '\')">Copy</button>' }
         : '—';
+      const userLabel = (w.username ? '@' + w.username : w.telegram_id);
+      const lastWd = w.last_withdrawal_at ? relTime(w.last_withdrawal_at) : 'First';
+      const joined = w.user_joined_at ? relTime(w.user_joined_at) : '—';
       return [
         w.id,
-        w.telegram_id,
-        w.username || '—',
-        w.amount_gram,
+        userLabel,
         w.amount_stbx || 0,
+        Number(w.amount_gram || 0).toFixed(4),
         walletCell,
+        lastWd,
+        joined,
         badge(w.status),
-        (w.tx_hash || '—').slice(0, 12),
-        w.admin_note || '—',
         w.status === 'pending'
           ? { __html: '<button class="btn btn-sm btn-gold" onclick="sendOnChainWithdrawal(' + w.id + ')">Send On-Chain</button><button class="btn btn-sm btn-green" onclick="payWithdrawal(' + w.id + ',\'' + esc(walletStr) + '\',\'' + esc(w.amount_gram) + '\')">Pay</button><button class="btn btn-sm btn-red" onclick="rejectWithdrawal(' + w.id + ')">Reject</button>' }
           : '—'
       ];
     });
-    html += '<div class="card"><h3>Withdrawals <span class="hint">(total ' + d.withdrawals.length + ')</span></h3>' + tableHtml(['ID', 'Telegram ID', 'Username', 'Amount GRAM', 'Amount STBX', 'Wallet', 'Status', 'TX Hash', 'Note', 'Actions'], rows) + '</div>';
+    html += '<div class="card"><h3>Withdrawals <span class="hint">(total ' + d.withdrawals.length + ')</span></h3>' + tableHtml(['ID', 'User', 'STBX', 'TON', 'Wallet', 'Last Withdrawal', 'Joined', 'Status', 'Actions'], rows) + '</div>';
   } else {
     html += '<div class="empty">No withdrawals found.</div>';
   }
