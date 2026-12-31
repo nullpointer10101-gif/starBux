@@ -122,6 +122,25 @@ async function buildBootstrapPayload(telegramId) {
     pool.query('SELECT * FROM users WHERE telegram_id = $1', [telegramId]),
   ]);
   const u = uRes.rows[0];
+  if (!u.is_verified) {
+    const validRefRes = await pool.query(
+      `SELECT u2.telegram_id
+       FROM users u2
+       WHERE u2.referred_by = $1
+         AND (SELECT COUNT(*) FROM game_runs gr WHERE gr.telegram_id = u2.telegram_id) >= 3
+         AND (SELECT COUNT(*) FROM task_claims tc WHERE tc.telegram_id = u2.telegram_id) >= 3
+       LIMIT 1`,
+      [telegramId]
+    );
+    if (validRefRes.rows.length > 0) {
+      await pool.query(`UPDATE users SET is_verified = TRUE WHERE telegram_id = $1`, [telegramId]);
+      await pool.query(
+        `INSERT INTO activity_log (telegram_id, title, type, delta_stbx) VALUES ($1,'Account Verified (1 Valid Referral)','verify',0)`,
+        [telegramId]
+      );
+      u.is_verified = true;
+    }
+  }
   const cfg = getConfig(state);
   const refBonus = cfg.referral_bonus_stbx;
 
